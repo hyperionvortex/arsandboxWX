@@ -110,6 +110,9 @@ check(isinstance(result, dict) and any("WARNING" in n and "removed" in n for n i
 result = run(os.path.join(work, "surface"), "--no-pdf", "--preset", "surface", "--feature", "low:0,0,24,400")
 check(isinstance(result, dict) and abs(result["dig"] - (24.0 - (1000.0 - result["ref"])) / 4.0) < 0.6 and result["ref"] % 4.0 == 0.0, "a surface low is scaled at 4 hPa per cm")
 
+check(abs(mt.vorticity_factor("surface", 45.0, 30.0) / mt.vorticity_factor("surface", 45.0) - 0.75) < 1e-9, "30 degrees of friction lowers the answer key's vorticity to 75%, as in the sandbox")
+check(abs(mt.vorticity_factor("upper", 45.0) - mt.GRAVITY / (2 * mt.EARTH_OMEGA * math.sin(math.radians(45.0))) * 1e5) < 1e-6, "with friction off the factor is g/f")
+
 # Bad input:
 check(isinstance(run(os.path.join(work, "x"), "--no-pdf"), str), "no source is an error")
 check(isinstance(run(os.path.join(work, "x"), "--no-pdf", "--feature", "swirl:0,0,1,1"), str), "an unknown feature is an error")

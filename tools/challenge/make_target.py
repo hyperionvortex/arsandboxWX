@@ -53,8 +53,8 @@ MIN_RATE = 2.0 * EARTH_OMEGA * math.sin(math.radians(15.0))
 
 # The sandbox's defaults for each preset (etc/SARndbox.cfg, section Met):
 PRESETS = {
-    "upper": dict(title="500 hPa height", units="m", ref=5520.0, scale=60.0, interval=60.0, fill=(5100.0, 5900.0), force=GRAVITY),
-    "surface": dict(title="Sea-level pressure", units="hPa", ref=1000.0, scale=4.0, interval=4.0, fill=(972.0, 1028.0), force=100.0 / AIR_DENSITY),
+    "upper": dict(title="500 hPa height", units="m", ref=5520.0, scale=60.0, interval=60.0, fill=(5100.0, 5900.0), force=GRAVITY, friction=0.0),
+    "surface": dict(title="Sea-level pressure", units="hPa", ref=1000.0, scale=4.0, interval=4.0, fill=(972.0, 1028.0), force=100.0 / AIR_DENSITY, friction=30.0),
 }
 
 GFS_BUCKET = "https://noaa-gfs-bdp-pds.s3.amazonaws.com"
@@ -95,10 +95,12 @@ def calc_fields(height_cm, ref, scale, cell_km, sigma1_km, sigma2_km):
     return ref + scale * smooth1, laplacian * scale / (cell_km * 1000.0) ** 2
 
 
-def vorticity_factor(preset, latitude):
-    """Factor from the field's Laplacian (per m^2) to relative vorticity in 1e-5/s, with friction off."""
+def vorticity_factor(preset, latitude, friction_angle=0.0):
+    """Factor from the field's Laplacian (per m^2) to relative vorticity in 1e-5/s, as the sandbox calculates it."""
     f = 2.0 * EARTH_OMEGA * math.sin(math.radians(latitude))
-    r = math.sqrt(MIN_RATE**2 - f**2) if abs(f) < MIN_RATE else 0.0
+    r = abs(f) * math.tan(math.radians(friction_angle))
+    if math.hypot(f, r) < MIN_RATE:
+        r = math.sqrt(MIN_RATE**2 - f**2)
     return f * PRESETS[preset]["force"] / (f * f + r * r) * 1.0e5
 
 
@@ -374,7 +376,8 @@ def draw_map(file_name, kind, info, large_print=False, paper="letter"):
         bar = fig.add_axes([left / page_cm[0], 1.1 / page_cm[1], 6.0 / page_cm[0], 0.35 / page_cm[1]])
         fig.colorbar(image, cax=bar, orientation="horizontal")
         bar.tick_params(labelsize=font * 0.85)
-        bar.set_xlabel("Relative vorticity at %g\N{DEGREE SIGN}%s (10⁻⁵ s⁻¹); dashed line is zero" % (abs(info["latitude"]), "N" if info["latitude"] >= 0 else "S"), fontsize=font * 0.85)
+        friction = "friction off" if info["friction_angle"] == 0 else "friction on at %g\N{DEGREE SIGN}" % info["friction_angle"]
+        bar.set_xlabel("Relative vorticity at %g\N{DEGREE SIGN}%s, %s (10⁻⁵ s⁻¹); dashed line is zero" % (abs(info["latitude"]), "N" if info["latitude"] >= 0 else "S", friction), fontsize=font * 0.85)
 
     if len(levels) > 0 and field.max() > field.min():
         widths = [line * 2.4 if abs(level - info["ref"]) < 1.0e-6 * info["interval"] else line for level in levels]
@@ -484,7 +487,8 @@ def make_target(args):
         source += ", shrunk to %.0f%% strength" % (factor * 100.0)
     dig, ridge = max(0.0, -float(height.min())), max(0.0, float(height.max()))
     smooth, laplacian = calc_fields(height, ref, scale, cell_km, sigma1, sigma2)
-    vorticity = laplacian * vorticity_factor(args.preset, latitude)
+    friction_angle = args.friction_angle if args.friction_angle is not None else PRESETS[args.preset]["friction"]
+    vorticity = laplacian * vorticity_factor(args.preset, latitude, friction_angle)
 
     os.makedirs(os.path.dirname(os.path.abspath(args.prefix)), exist_ok=True)
     header = [
@@ -507,7 +511,7 @@ def make_target(args):
     info = dict(
         name=args.name, preset=args.preset, ref=ref, interval=interval, map_width_km=args.map_width_km, box_cm=box_cm, grid_size=grid_size,
         field=smooth, vorticity=vorticity, colormap=args.colormap, overlay_colormap=args.overlay_colormap, fill_range=fill_range,
-        overlay_max=args.overlay_max, border_km=args.border_km, latitude=latitude, source=source, build_note=build_note,
+        overlay_max=args.overlay_max, border_km=args.border_km, latitude=latitude, friction_angle=friction_angle, source=source, build_note=build_note,
     )
     files = [args.prefix + ".mst"]
     map_cm = None
@@ -544,6 +548,7 @@ def build_parser():
     parser.add_argument("--overlay-max", type=float, default=20.0, help="vorticity at the ends of the answer key's colormap, in 1e-5/s (default 20)")
     parser.add_argument("--border-km", type=float, default=150.0, help="width of the band along the walls that the sandbox masks and leaves out of the score (default 150)")
     parser.add_argument("--latitude", type=float, help="latitude for the answer key's vorticity; default 45, or the box center for GFS")
+    parser.add_argument("--friction-angle", type=float, help="cross-contour angle for the answer key's vorticity; default: the sandbox's for the preset (0 upper air, 30 surface)")
     parser.add_argument("--smoothing", type=float, nargs=2, default=(150.0, 300.0), metavar=("CONTOURS", "VORTICITY"), help="the sandbox's smoothing widths in km (default 150 300)")
     parser.add_argument("--large-print", action="store_true", help="larger text and heavier lines")
     parser.add_argument("--paper", choices=("letter", "a4"), default="letter")
