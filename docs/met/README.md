@@ -169,9 +169,8 @@ limits are a judgment call and the check is a simulation, not a test
 with viewers. Of the maps the build spec names, cmocean's curl fails:
 both its ends are near black (a difference of 6 for a protan viewer).
 
-turbo and RdBu are in the catalogue but held back until their
-Apache-style licenses are cleared for a GPL v2 program; see
-`CREDITS.md`.
+turbo and RdBu, which the build spec also names, are left out: both
+carry Apache-style licenses, and balance covers the blue-to-red role.
 
 ## Tools
 

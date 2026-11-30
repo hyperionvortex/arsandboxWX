@@ -18,7 +18,5 @@ cividis         | fill    | matplotlib:cividis          | matplotlib (BSD-style)
 plasma          | fill    | matplotlib:plasma           | CC0                         | ship
 sarndbox-height | fill    | file:etc/HeightColorMap.cpt | GPL v2 or later (ARSandbox) | ship
 gray            | fill    | ramp:38,38,38:242,242,242   | GPL v2 or later (this fork) | ship
-turbo           | fill    | matplotlib:turbo            | Apache 2.0                  | hold
 balance         | overlay | cmocean:balance             | MIT                         | ship
-rdbu            | overlay | matplotlib:RdBu_r           | Apache-style (ColorBrewer)  | hold
 topo            | topo    | cmocean:topo                | MIT                         | ship

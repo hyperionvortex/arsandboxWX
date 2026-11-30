@@ -22,15 +22,12 @@ The "checked" column says where the license statement was read.
 | `sarndbox-height` | ARSandbox's `etc/HeightColorMap.cpt`, rescaled to 0 to 1 | GPL v2 or later | Part of this program |
 | `gray` | Written for this project | GPL v2 or later | |
 
-Held back, not shipped:
+turbo and ColorBrewer's RdBu, which the build spec names, are left out:
+both carry Apache-style licenses, and cmocean's balance already covers
+the blue-to-red role.
 
-| Map | Source | License | Open question |
-| --- | --- | --- | --- |
-| `turbo` | matplotlib 3.6.3; by Anton Mikhailov, Google | Apache 2.0 | Apache 2.0 is not compatible with GPL v2 alone, only with version 3. ARSandbox is "version 2 or later", so shipping turbo may mean distributing the combination under version 3 |
-| `rdbu` | matplotlib 3.6.3; ColorBrewer, by Cynthia Brewer and others | "Apache-style", per matplotlib's source | The same question |
-
-The three "not on this machine" entries and the two open questions need
-a check against the upstream license files before release.
+The three "not on this machine" entries need a check against the
+upstream license files before release.
 
 ## Third-party code
 
