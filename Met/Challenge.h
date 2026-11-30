@@ -48,6 +48,7 @@ Header keys:
   contourInterval <n>     field units between contours
   mapWidthKm <number>     map distance along the box's long side
   colormap <name>         fill color map used on the printed map
+  fillRange <low> <high>  field values at the ends of the fill color map
   orientation <dir>       compass direction at the far long side: north
   source <text>           where the field came from
   gridSize <w> <h>        size of the data grid
@@ -65,6 +66,8 @@ struct Target
 	Preset preset;
 	double mapWidthKm;
 	std::string colormap;
+	bool haveFillRange;
+	double fillRange[2];
 	std::string orientation;
 	std::string source;
 	double boxSizeCm[2];

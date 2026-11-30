@@ -41,6 +41,7 @@ Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
 #include "../Types.h"
 #include "../Shader.h"
 #include "MetFields.h"
+#include "Challenge.h"
 
 /* Forward declarations: */
 class GLFont;
@@ -68,6 +69,9 @@ class MetMode:public GLObject
 		int colormap; // Index of the current fill color map
 		double sigma1,sigma2; // Smoothing widths in km of map distance
 		double barbSpacing; // Distance between wind barbs in km of map distance
+		bool targetContours; // Challenge: the target's contours are drawn dashed (the hint, and the reveal)
+		int difference; // Challenge: shaded sand-minus-target map: 0 off, 1 height or pressure, 2 vorticity
+		bool showScore; // Challenge: the last score is projected
 		};
 	
 	private:
@@ -159,6 +163,18 @@ class MetMode:public GLObject
 	unsigned int fillMapVersion;
 	double lastColormapChange; // Application time of the last color map change, to limit how fast they can follow each other
 	
+	/* Challenge mode: */
+	std::string targetDir; // Directory in which target files are looked up
+	bool haveTarget;
+	Target target; // The loaded target, with its grid resampled to the field grid
+	Target pendingTarget; // A target waiting for the surface to go dark
+	Fields targetFields; // The target's fields, derived exactly as the sand's are
+	bool haveScore;
+	Score score; // The last score
+	std::string challengeMessage; // Result of the last challenge command, for the control panel
+	double differenceIntervals; // Height difference, in contour intervals, at the ends of the difference map's color map
+	int overlayKind; // What the overlay currently shows: 0 nothing, 1 vorticity, 2 convergence, 3 height difference, 4 vorticity difference
+	
 	/* Display settings that are not part of the state: */
 	double overlayMax; // Vorticity or convergence, in 1e-5/s, at the ends of the overlay color map
 	double borderWidth; // Width of the masked band along the box walls in km of map distance
@@ -189,8 +205,8 @@ class MetMode:public GLObject
 	std::vector<LabelInstance> labelInstances;
 	double lastBarbUpdate;
 	bool barbsDirty;
-	Fade brightness,fillOpacity,overlayOpacity,contourOpacity,barbOpacity,markerOpacity,labelOpacity,legendOpacity,colormapFade;
-	int pendingAction; // Change to apply once the surface has faded to dark: 0 none, 1 switch preset, 2 leave meteorology mode
+	Fade brightness,fillOpacity,overlayOpacity,contourOpacity,barbOpacity,markerOpacity,labelOpacity,legendOpacity,colormapFade,targetOpacity,challengeOpacity;
+	int pendingAction; // Change to apply once the surface has faded to dark: 0 none, 1 switch preset, 2 leave meteorology mode, 3 show a loaded target, 4 clear the target
 	int pendingPreset;
 	double lastFrameTime;
 	GLFont* font;
@@ -203,6 +219,12 @@ class MetMode:public GLObject
 	void updateBarbs(void);
 	void updateLabels(void);
 	void drawLegend(bool linearOutput) const;
+	void drawChallengeStrip(void) const; // Draws the challenge name and scores along the north wall
+	int wantedOverlayKind(void) const; // The overlay the current state asks for
+	void updateTargetFields(void); // Derives the target's fields with the current smoothing
+	void applyTarget(void); // Makes the pending target the current one
+	void clearTarget(void);
+	bool challengeCommand(const std::vector<std::string>& tokens); // Executes a "challenge" command; returns false if it is malformed
 	void changed(void) // Notes a change of state
 		{
 		++stateVersion;

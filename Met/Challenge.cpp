@@ -74,6 +74,8 @@ void loadTarget(const char* fileName,Target& target)
 	target.preset=Preset::upperAir();
 	target.mapWidthKm=3000.0;
 	target.colormap.clear();
+	target.haveFillRange=false;
+	target.fillRange[0]=target.fillRange[1]=0.0;
 	target.orientation="north";
 	target.source.clear();
 	target.boxSizeCm[0]=target.boxSizeCm[1]=0.0;
@@ -134,6 +136,12 @@ void loadTarget(const char* fileName,Target& target)
 			}
 		else if(key=="colormap")
 			target.colormap=value;
+		else if(key=="fillRange")
+			{
+			if(!parseNumbers(value,2,target.fillRange)||target.fillRange[1]<=target.fillRange[0])
+				fail(fileName,"fillRange must be two increasing numbers");
+			target.haveFillRange=true;
+			}
 		else if(key=="orientation")
 			target.orientation=value;
 		else if(key=="source")

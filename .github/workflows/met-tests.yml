@@ -6,9 +6,14 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: CPU physics
+      - name: CPU physics and challenge scoring
         run: make -C Met/tests test
       - name: Key map
         run: python3 tools/keypad/test_keymap.py
       - name: Colormaps
         run: python3 tools/colormaps/test_colormaps.py
+      - name: Target prep script
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-numpy python3-matplotlib
+          python3 tools/challenge/test_make_target.py

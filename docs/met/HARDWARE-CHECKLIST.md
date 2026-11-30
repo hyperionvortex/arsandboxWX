@@ -67,6 +67,27 @@ item below needs a person. Photos of the sand are the most useful reply.
 - [ ] Record a session of real sand (`record <prefix>`), and copy the
       `.depth` and `.color` files back for replay tests.
 
+## M6: challenge mode (needs sand, projector, a printer)
+
+- [ ] Measure how far below the base plane the sand can be dug and how
+      high a ridge is practical, and use them as `--max-dig` and
+      `--max-ridge` (the defaults, 8 and 10 cm, are guesses).
+- [ ] Print `etc/Met/Targets/example-low-and-high-contours.pdf` at 100%.
+      The box outline should measure 20.0 cm by 15.0 cm, and the 500 km
+      bar 3.33 cm.
+- [ ] Load the example, build it from the print, and score it. Note the
+      scores a careful build reaches: nothing says yet what a good score
+      on real sand is.
+- [ ] Are the dashed target contours easy to tell from the sand's own
+      solid ones on the sand, and from the overlay's thin dashed zero
+      line when a difference map is on?
+- [ ] Can the score line along the north wall be read from the keypad
+      side?
+- [ ] Does scoring with hands resting in the box give the same numbers
+      as with hands out?
+- [ ] Make one target from a real GFS file (`--gfs` or `--gfs-time`);
+      neither has been run against real data.
+
 ## M3: frame rate on the Z620 (needs the GTX 980)
 
 - [ ] Frame time shown in the legend on the GTX 980 at the projector's

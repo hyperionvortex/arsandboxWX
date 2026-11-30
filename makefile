@@ -197,6 +197,7 @@ SARNDBOX_SOURCES = FrameFilter.cpp \
                    DEMTool.cpp \
                    BathymetrySaverTool.cpp \
                    Met/MetFields.cpp \
+                   Met/Challenge.cpp \
                    Met/MetMode.cpp \
                    Sandbox.cpp
 

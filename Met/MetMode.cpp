@@ -243,6 +243,178 @@ void MetMode::pushProcessSettings(void)
 	inputCond.signal();
 	}
 
+int MetMode::wantedOverlayKind(void) const
+	{
+	if(haveTarget&&state.difference!=0)
+		return state.difference==1?3:4;
+	return state.vorticity?1:(state.convergence?2:0);
+	}
+
+void MetMode::updateTargetFields(void)
+	{
+	if(!haveTarget)
+		return;
+	calcFields(target.heightCm,state.presets[state.preset],mapWidth*1000.0/double(gridSize[0]),state.sigma1*1000.0,state.sigma2*1000.0,targetFields);
+	++fieldVersion;
+	}
+
+void MetMode::applyTarget(void)
+	{
+	target=pendingTarget;
+	if(target.heightCm.width!=gridSize[0]||target.heightCm.height!=gridSize[1])
+		{
+		Grid resampled;
+		resampleGrid(target.heightCm,gridSize[0],gridSize[1],resampled);
+		target.heightCm=resampled;
+		}
+	haveTarget=true;
+	haveScore=false;
+	
+	/* Show the sand the way the printed map shows the target: */
+	state.preset=target.preset.kind==Preset::UpperAir?0:1;
+	state.presets[state.preset]=target.preset;
+	if(target.haveFillRange)
+		{
+		state.fillRange[state.preset][0]=target.fillRange[0];
+		state.fillRange[state.preset][1]=target.fillRange[1];
+		}
+	state.dynamics.friction=state.preset==1;
+	for(size_t i=0;i<colormapNames.size();++i)
+		if(colormapNames[i]==target.colormap&&int(i)!=state.colormap)
+			{
+			state.colormap=int(i);
+			loadColorMap(colormapNames[i],fillMaps[0]);
+			fillMaps[1]=fillMaps[0];
+			++fillMapVersion;
+			colormapFade=Fade(0.0f);
+			}
+	state.targetContours=false;
+	state.difference=0;
+	state.showScore=false;
+	barbSteps.clear();
+	pushProcessSettings();
+	updateTargetFields();
+	}
+
+void MetMode::clearTarget(void)
+	{
+	haveTarget=false;
+	haveScore=false;
+	for(int i=0;i<2;++i)
+		{
+		state.presets[i]=defaults.presets[i];
+		state.fillRange[i][0]=defaults.fillRange[i][0];
+		state.fillRange[i][1]=defaults.fillRange[i][1];
+		}
+	state.targetContours=false;
+	state.difference=0;
+	state.showScore=false;
+	barbSteps.clear();
+	pushProcessSettings();
+	++fieldVersion;
+	}
+
+bool MetMode::challengeCommand(const std::vector<std::string>& tokens)
+	{
+	if(tokens.size()<2)
+		return false;
+	const std::string& sub=tokens[1];
+	std::vector<std::string> rest(tokens.begin()+1,tokens.end());
+	if(is(sub,"load")&&tokens.size()==3)
+		{
+		/* A bare name is looked up in the target directory: */
+		std::string fileName=tokens[2];
+		if(fileName.find('/')==std::string::npos)
+			{
+			fileName=targetDir+"/"+fileName;
+			if(fileName.size()<4||fileName.compare(fileName.size()-4,4,".mst")!=0)
+				fileName+=".mst";
+			}
+		try
+			{
+			loadTarget(fileName.c_str(),pendingTarget);
+			}
+		catch(const std::runtime_error& err)
+			{
+			challengeMessage=err.what();
+			Misc::formattedUserWarning("MetMode: %s",err.what());
+			return true;
+			}
+		challengeMessage="Loaded "+pendingTarget.name;
+		if(state.active)
+			{
+			/* Swap targets while the surface is dark: */
+			pendingAction=3;
+			brightness.target=0.0f;
+			}
+		else
+			applyTarget();
+		}
+	else if(is(sub,"clear")&&tokens.size()==2)
+		{
+		if(haveTarget)
+			{
+			challengeMessage="Target cleared";
+			if(state.active)
+				{
+				pendingAction=4;
+				brightness.target=0.0f;
+				}
+			else
+				clearTarget();
+			}
+		}
+	else if(!haveTarget)
+		challengeMessage="No target is loaded";
+	else if(is(sub,"start")&&tokens.size()==2)
+		{
+		/* Begin a round: nothing of the target is shown: */
+		state.targetContours=false;
+		state.difference=0;
+		state.showScore=false;
+		haveScore=false;
+		challengeMessage="Started "+target.name;
+		}
+	else if(is(sub,"hint")||is(sub,"reveal"))
+		return setSwitch(state.targetContours,rest);
+	else if(is(sub,"difference")&&tokens.size()==3)
+		{
+		if(is(tokens[2],"off"))
+			state.difference=0;
+		else if(is(tokens[2],"height"))
+			state.difference=1;
+		else if(is(tokens[2],"vorticity"))
+			state.difference=2;
+		else if(is(tokens[2],"next"))
+			state.difference=(state.difference+1)%3;
+		else
+			return false;
+		}
+	else if(is(sub,"score")&&tokens.size()==3&&is(tokens[2],"off"))
+		state.showScore=false;
+	else if(is(sub,"score")&&tokens.size()==2)
+		{
+		/* Score the most recent filtered sand surface; the depth filter holds the last steady value wherever hands are in the way: */
+		const Preset& preset=state.presets[state.preset];
+		if(!haveResult)
+			challengeMessage="No sand surface has been read yet";
+		else if((target.preset.kind==Preset::UpperAir?0:1)!=state.preset)
+			challengeMessage="Switch back to the target's preset before scoring";
+		else if(results.getLockedValue().preset.refValue!=preset.refValue||results.getLockedValue().preset.scalePerCm!=preset.scalePerCm)
+			challengeMessage="The sand is still being re-read; score again";
+		else
+			{
+			score=calcScore(results.getLockedValue().fields,targetFields,preset,state.dynamics,int(ceil(borderWidth/mapWidth*double(gridSize[0]))));
+			haveScore=true;
+			state.showScore=true;
+			challengeMessage="Scored "+target.name;
+			}
+		}
+	else
+		return false;
+	return true;
+	}
+
 void MetMode::loadColorMap(const std::string& name,MetMode::ColorMap& colorMap) const
 	{
 	/* Read the color map's keys; the file has one "value red green blue" row per key, like SARndbox's height color maps: */
@@ -295,7 +467,9 @@ void MetMode::loadColorMap(const std::string& name,MetMode::ColorMap& colorMap) 
 void MetMode::updateTargets(void)
 	{
 	fillOpacity.target=state.fill?1.0f:0.0f;
-	overlayOpacity.target=(state.vorticity||state.convergence)?0.85f:0.0f;
+	overlayOpacity.target=(overlayKind!=0&&overlayKind==wantedOverlayKind())?0.85f:0.0f; // A change of overlay fades out first; frame() then swaps and fades back in
+	targetOpacity.target=haveTarget&&state.targetContours?1.0f:0.0f;
+	challengeOpacity.target=haveTarget&&(state.legend||state.showScore)?1.0f:0.0f;
 	contourOpacity.target=state.contours?1.0f:0.0f;
 	barbOpacity.target=state.barbs?1.0f:0.0f;
 	markerOpacity.target=state.markers?1.0f:0.0f;
@@ -460,14 +634,14 @@ void MetMode::drawLegend(bool linearOutput) const
 	float barLength=th*7.0f,barHeight=th*0.9f;
 	for(int bar=0;bar<2;++bar)
 		{
-		bool show=bar==0?state.fill:(state.vorticity||state.convergence);
+		bool show=bar==0?state.fill:overlayKind!=0;
 		if(!show)
 			continue;
 		const ColorMap& map=bar==0?fillMaps[colormapFade.current>0.5f?1:0]:overlayMap;
 		if(bar==0)
 			snprintf(text,sizeof(text),"%g",state.fillRange[state.preset][0]);
 		else
-			snprintf(text,sizeof(text),"%g",-overlayMax);
+			snprintf(text,sizeof(text),"%g",overlayKind==3?-differenceIntervals*preset.contourInterval:-overlayMax);
 		font->drawString(GLFont::Vector(x,y,0.0f),text);
 		x+=font->calcStringSize(text)[0]+margin*0.5f;
 		glBegin(GL_QUAD_STRIP);
@@ -483,8 +657,10 @@ void MetMode::drawLegend(bool linearOutput) const
 		x+=barLength+margin*0.5f;
 		if(bar==0)
 			snprintf(text,sizeof(text),"%g %s",state.fillRange[state.preset][1],preset.units());
+		else if(overlayKind==3)
+			snprintf(text,sizeof(text),"+%g %s sand minus target",differenceIntervals*preset.contourInterval,preset.units());
 		else
-			snprintf(text,sizeof(text),"+%g x1e-5/s %s",overlayMax,state.convergence?"convergence (rising air)":"vorticity");
+			snprintf(text,sizeof(text),"+%g x1e-5/s %s",overlayMax,overlayKind==4?"vorticity, sand minus target":(overlayKind==2?"convergence (rising air)":"vorticity"));
 		font->drawString(GLFont::Vector(x,y,0.0f),text);
 		x+=font->calcStringSize(text)[0]+margin*3.0f;
 		}
@@ -524,6 +700,55 @@ void MetMode::drawLegend(bool linearOutput) const
 		}
 	}
 
+void MetMode::drawChallengeStrip(void) const
+	{
+	/* One row along the north wall, inside the masked border band like the legend: */
+	GLfloat alpha=challengeOpacity.current*brightness.current;
+	float left=float(-boxSize[0]*0.5),top=float(boxSize[1]*0.5);
+	float rowHeight=float(borderWidth/mapWidth*boxSize[0])*0.5f;
+	float th=rowHeight*0.72f<textHeight?rowHeight*0.72f:textHeight;
+	float margin=th*0.6f;
+	
+	glColor4f(0.0f,0.0f,0.0f,0.8f*alpha);
+	glBegin(GL_QUADS);
+	glVertex3f(left,top-rowHeight,0.0f);
+	glVertex3f(-left,top-rowHeight,0.0f);
+	glVertex3f(-left,top,0.0f);
+	glVertex3f(left,top,0.0f);
+	glEnd();
+	
+	font->setTextHeight(th);
+	font->setHAlignment(GLFont::Left);
+	font->setVAlignment(GLFont::VCenter);
+	font->setBackgroundColor(GLFont::Color(0.0f,0.0f,0.0f,alpha));
+	font->setForegroundColor(GLFont::Color(1.0f,1.0f,1.0f,alpha));
+	char text[200];
+	float x=left+margin,y=top-rowHeight*0.5f;
+	snprintf(text,sizeof(text),"Challenge: %s",target.name.c_str());
+	font->drawString(GLFont::Vector(x,y,0.0f),text);
+	x+=font->calcStringSize(text)[0]+margin*3.0f;
+	
+	const Preset& preset=state.presets[state.preset];
+	if(state.showScore&&haveScore)
+		{
+		/* Round the bias to the precision it is shown at before choosing its wording: */
+		double bias=floor(fabs(score.heightBias)+0.5);
+		if(bias==0.0)
+			snprintf(text,sizeof(text),"Height: level on average, error %.0f %s, pattern match %.2f",score.heightRmse,preset.units(),score.heightCorrelation);
+		else
+			snprintf(text,sizeof(text),"Height: %.0f %s too %s, error %.0f %s, pattern match %.2f",bias,preset.units(),score.heightBias>0.0?"high":"low",score.heightRmse,preset.units(),score.heightCorrelation);
+		font->drawString(GLFont::Vector(x,y,0.0f),text);
+		x+=font->calcStringSize(text)[0]+margin*3.0f;
+		if(score.haveVorticity)
+			snprintf(text,sizeof(text),"Vorticity: error %.1f x1e-5/s, pattern match %.2f",score.vorticityRmse,score.vorticityCorrelation);
+		else
+			snprintf(text,sizeof(text),"Vorticity: no score%s",state.dynamics.coriolis?"":" with Coriolis off");
+		font->drawString(GLFont::Vector(x,y,0.0f),text);
+		}
+	else if(state.targetContours)
+		font->drawString(GLFont::Vector(x,y,0.0f),"Dashed lines: the target");
+	}
+
 void MetMode::writeStatus(void)
 	{
 	writtenStateVersion=stateVersion;
@@ -560,6 +785,22 @@ void MetMode::writeStatus(void)
 	status<<"smoothing "<<state.sigma1<<' '<<state.sigma2<<std::endl;
 	status<<"barbSpacing "<<state.barbSpacing<<std::endl;
 	status<<"frameTimeMs "<<lastFrameTime*1000.0<<std::endl;
+	status<<"target "<<(haveTarget?target.name:std::string("none"))<<std::endl;
+	status<<"targetContours "<<(state.targetContours?"on":"off")<<std::endl;
+	status<<"difference "<<(state.difference==0?"off":(state.difference==1?"height":"vorticity"))<<std::endl;
+	status<<"showScore "<<(state.showScore?"on":"off")<<std::endl;
+	status<<"challengeMessage "<<challengeMessage<<std::endl;
+	if(haveTarget&&haveScore)
+		{
+		status<<"scoreHeightBias "<<score.heightBias<<std::endl;
+		status<<"scoreHeightRmse "<<score.heightRmse<<std::endl;
+		status<<"scoreHeightCorrelation "<<score.heightCorrelation<<std::endl;
+		if(score.haveVorticity)
+			{
+			status<<"scoreVorticityRmse "<<score.vorticityRmse<<std::endl;
+			status<<"scoreVorticityCorrelation "<<score.vorticityCorrelation<<std::endl;
+			}
+		}
 	}
 	rename(tempName.c_str(),statusFileName.c_str());
 	}
@@ -569,6 +810,7 @@ MetMode::MetMode(const Misc::ConfigurationFileSection& cfg,const std::string& co
 	 boxTransform(sBoxTransform),
 	 stateVersion(1),writtenStateVersion(0),
 	 fillMapVersion(1),lastColormapChange(-1000.0),
+	 haveTarget(false),haveScore(false),overlayKind(0),
 	 inputVersion(0),inputFrameVersion(0),keepRunning(false),
 	 haveResult(false),fieldVersion(0),
 	 lastBarbUpdate(-1000.0),barbsDirty(true),
@@ -610,6 +852,13 @@ MetMode::MetMode(const Misc::ConfigurationFileSection& cfg,const std::string& co
 	state.barbs=cfg.retrieveValue<bool>("./barbs",true);
 	state.markers=cfg.retrieveValue<bool>("./markers",true);
 	state.labels=cfg.retrieveValue<bool>("./labels",true);
+	state.targetContours=false;
+	state.difference=0;
+	state.showScore=false;
+	targetDir=cfg.retrieveValue<std::string>("./targetDir","");
+	if(targetDir.empty())
+		targetDir=configDir+"/Met/Targets";
+	differenceIntervals=cfg.retrieveValue<double>("./differenceIntervals",2.0);
 	state.legend=cfg.retrieveValue<bool>("./legend",true);
 	state.vorticity=cfg.retrieveValue<bool>("./vorticity",false);
 	state.convergence=cfg.retrieveValue<bool>("./convergence",false);
@@ -665,6 +914,7 @@ MetMode::MetMode(const Misc::ConfigurationFileSection& cfg,const std::string& co
 	boxDepthProjection*=boxFromDepthTransform;
 	
 	/* The surface starts dark and fades in: */
+	overlayKind=wantedOverlayKind();
 	updateTargets();
 	fillOpacity.current=fillOpacity.target;
 	overlayOpacity.current=overlayOpacity.target;
@@ -673,6 +923,8 @@ MetMode::MetMode(const Misc::ConfigurationFileSection& cfg,const std::string& co
 	markerOpacity.current=markerOpacity.target;
 	labelOpacity.current=labelOpacity.target;
 	legendOpacity.current=legendOpacity.target;
+	targetOpacity.current=targetOpacity.target;
+	challengeOpacity.current=challengeOpacity.target;
 	brightness=Fade(0.0f);
 	brightness.target=1.0f;
 	
@@ -724,6 +976,7 @@ void MetMode::initContext(GLContextData& contextData) const
 	dataItem->surfaceShader.setUniformLocation("contourParams");
 	dataItem->surfaceShader.setUniformLocation("baseColor");
 	dataItem->surfaceShader.setUniformLocation("linearOutput");
+	dataItem->surfaceShader.setUniformLocation("targetParams");
 	
 	/* Create the field texture: */
 	glBindTexture(GL_TEXTURE_2D,dataItem->fieldTexture);
@@ -731,7 +984,7 @@ void MetMode::initContext(GLContextData& contextData) const
 	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
 	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
-	glTexImage2D(GL_TEXTURE_2D,0,GL_LUMINANCE_ALPHA32F_ARB,gridSize[0],gridSize[1],0,GL_LUMINANCE_ALPHA,GL_FLOAT,0);
+	glTexImage2D(GL_TEXTURE_2D,0,GL_RGB32F_ARB,gridSize[0],gridSize[1],0,GL_RGB,GL_FLOAT,0);
 	
 	/* Create the color map textures: */
 	glBindTexture(GL_TEXTURE_2D,dataItem->fillMapTexture);
@@ -787,6 +1040,17 @@ void MetMode::frame(void)
 	fading=markerOpacity.update(step)||fading;
 	fading=labelOpacity.update(step)||fading;
 	fading=legendOpacity.update(step)||fading;
+	fading=targetOpacity.update(step)||fading;
+	fading=challengeOpacity.update(step)||fading;
+	
+	/* Swap what the overlay shows once the old overlay has faded out: */
+	if(overlayKind!=wantedOverlayKind()&&overlayOpacity.current==0.0f)
+		{
+		overlayKind=wantedOverlayKind();
+		++fieldVersion;
+		updateTargets();
+		fading=true;
+		}
 	if(colormapFade.target>0.0f)
 		{
 		if(colormapFade.update(step))
@@ -808,6 +1072,19 @@ void MetMode::frame(void)
 			state.preset=pendingPreset;
 			state.dynamics.friction=state.preset==1;
 			pushProcessSettings();
+			updateTargetFields();
+			brightness.target=1.0f;
+			}
+		else if(pendingAction==3)
+			{
+			applyTarget();
+			updateTargets();
+			brightness.target=1.0f;
+			}
+		else if(pendingAction==4)
+			{
+			clearTarget();
+			updateTargets();
 			brightness.target=1.0f;
 			}
 		else
@@ -999,6 +1276,7 @@ bool MetMode::command(const std::vector<std::string>& tokens)
 			state.sigma1=s1;
 			state.sigma2=s2<s1?s1:s2; // The overlay width is never smaller than the contour width
 			pushProcessSettings();
+			updateTargetFields();
 			}
 		else
 			ok=false;
@@ -1031,13 +1309,27 @@ bool MetMode::command(const std::vector<std::string>& tokens)
 			colormapFade.target=1.0f;
 			lastColormapChange=now;
 			}
+		if(haveTarget)
+			{
+			/* A loaded target keeps its own vertical mapping: */
+			int targetPreset=target.preset.kind==Preset::UpperAir?0:1;
+			state.presets[targetPreset]=target.preset;
+			if(target.haveFillRange)
+				{
+				state.fillRange[targetPreset][0]=target.fillRange[0];
+				state.fillRange[targetPreset][1]=target.fillRange[1];
+				}
+			}
 		barbSteps.clear();
 		pushProcessSettings();
+		updateTargetFields();
 		}
 	else if(is(c,"screenshot")&&tokens.size()==2)
 		{
 		Vrui::getWindow(0)->requestScreenshot(tokens[1].c_str());
 		}
+	else if(is(c,"challenge"))
+		ok=challengeCommand(tokens);
 	else if(is(c,"status"))
 		{
 		/* Force the status file to be rewritten: */
@@ -1150,13 +1442,21 @@ void MetMode::render(const PTransform& projectionModelview,GLContextData& contex
 		{
 		const Fields& fields=results.getLockedValue().fields;
 		size_t numTexels=fields.value.values.size();
-		std::vector<GLfloat> texels(numTexels*2);
-		for(size_t i=0;i<fields.value.values.size();++i)
+		bool useTarget=haveTarget&&targetFields.value.values.size()==numTexels;
+		std::vector<GLfloat> texels(numTexels*3);
+		for(size_t i=0;i<numTexels;++i)
 			{
-			texels[i*2]=GLfloat(double(fields.value.values[i])-preset.refValue);
-			texels[i*2+1]=fields.laplacian.values[i];
+			/* Red: the field; green: what the overlay shades; blue: the target's field: */
+			texels[i*3]=GLfloat(double(fields.value.values[i])-preset.refValue);
+			if(overlayKind==3)
+				texels[i*3+1]=useTarget?fields.value.values[i]-targetFields.value.values[i]:0.0f;
+			else if(overlayKind==4)
+				texels[i*3+1]=useTarget?fields.laplacian.values[i]-targetFields.laplacian.values[i]:0.0f;
+			else
+				texels[i*3+1]=fields.laplacian.values[i];
+			texels[i*3+2]=useTarget?GLfloat(double(targetFields.value.values[i])-preset.refValue):0.0f;
 			}
-		glTexSubImage2D(GL_TEXTURE_2D,0,0,0,gridSize[0],gridSize[1],GL_LUMINANCE_ALPHA,GL_FLOAT,&texels[0]);
+		glTexSubImage2D(GL_TEXTURE_2D,0,0,0,gridSize[0],gridSize[1],GL_RGB,GL_FLOAT,&texels[0]);
 		dataItem->fieldVersion=fieldVersion;
 		}
 	
@@ -1174,11 +1474,13 @@ void MetMode::render(const PTransform& projectionModelview,GLContextData& contex
 	dataItem->surfaceShader.uploadUniform(GLfloat(gridSize[0]),GLfloat(gridSize[1]));
 	const double* range=state.fillRange[state.preset];
 	dataItem->surfaceShader.uploadUniform(GLfloat(range[0]-preset.refValue),GLfloat(1.0/(range[1]-range[0])),haveResult?fillOpacity.current:0.0f,colormapFade.current);
-	double overlayFactor=state.convergence?calcConvergence(1.0,preset,state.dynamics):calcVorticity(1.0,preset,state.dynamics);
-	dataItem->surfaceShader.uploadUniform(GLfloat(overlayFactor*1.0e5),GLfloat(1.0/overlayMax),haveResult?overlayOpacity.current:0.0f,GLfloat(borderWidth/mapWidth));
+	double overlayFactor=overlayKind==3?1.0:(overlayKind==2?calcConvergence(1.0,preset,state.dynamics):calcVorticity(1.0,preset,state.dynamics))*1.0e5;
+	double overlayEnd=overlayKind==3?differenceIntervals*preset.contourInterval:overlayMax;
+	dataItem->surfaceShader.uploadUniform(GLfloat(overlayFactor),GLfloat(1.0/overlayEnd),haveResult?overlayOpacity.current:0.0f,GLfloat(borderWidth/mapWidth));
 	dataItem->surfaceShader.uploadUniform(GLfloat(1.0/preset.contourInterval),haveResult?contourOpacity.current:0.0f,contourWidth*0.5f,baseContourWidth*0.5f);
 	dataItem->surfaceShader.uploadUniform(1.0f,1.0f,1.0f,brightness.current);
 	dataItem->surfaceShader.uploadUniform(glIsEnabled(GL_FRAMEBUFFER_SRGB)?1.0f:0.0f);
+	dataItem->surfaceShader.uploadUniform(haveResult&&haveTarget?targetOpacity.current:0.0f,contourWidth*0.5f+0.5f,14.0f,0.0f);
 	
 	depthImageRenderer->renderSurfaceTemplate(contextData);
 	Shader::unuse();
@@ -1266,6 +1568,8 @@ void MetMode::render(const PTransform& projectionModelview,GLContextData& contex
 	
 	if(legendOpacity.current>0.0f)
 		drawLegend(glIsEnabled(GL_FRAMEBUFFER_SRGB));
+	if(challengeOpacity.current>0.0f&&haveTarget)
+		drawChallengeStrip();
 	
 	glMatrixMode(GL_PROJECTION);
 	glPopMatrix();

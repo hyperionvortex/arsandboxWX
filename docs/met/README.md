@@ -94,6 +94,12 @@ toggle.
 | `record <prefix>`, `record stop` | Record raw depth frames to `<prefix>.depth` (with a `<prefix>.color` stub); replay with `-f <prefix>` |
 | `synth <field>` | Replace the synthetic sand surface (with `-synth` only) |
 | `statusFile <file>` | File the sandbox rewrites whenever a setting changes |
+| `challenge load <name or path>` | Load a target. A bare name is looked up as `<name>.mst` in `etc/Met/Targets`. The surface dips to dark and comes back with the target's preset, vertical mapping, value range, and colormap |
+| `challenge start` | Begin a round: hide the target's contours, the difference map, and the score |
+| `challenge hint <switch>`, `challenge reveal <switch>` | The target's contours, dashed with a light casing, over the sand's own solid ones. Both names switch the same layer |
+| `challenge score`, `challenge score off` | Score the sand as it is now and project the result along the north wall; hide it again |
+| `challenge difference off\|height\|vorticity\|next` | Shaded map of sand minus target. It uses the overlay, so it replaces vorticity or convergence while on |
+| `challenge clear` | Unload the target and return to the configured presets |
 
 The status file has one `key value` line per setting, and is how the
 control panel reads the current state back.
@@ -141,6 +147,73 @@ f is zero or small, `sqrt(f^2 + r^2)` is never allowed below `minRate`
 latitude, and with Coriolis off, friction is raised to make up the
 difference, and the legend shows the angle that actually results.
 
+## Challenge mode
+
+Students get a printed map and build it in sand; the sandbox scores the
+result and can then show the target.
+
+**Making a challenge** (development machine, `tools/challenge/make_target.py`):
+
+    # An idealized pattern; positions in km east and north of the box center
+    tools/challenge/make_target.py etc/Met/Targets/cutoff --name "Cut-off low" \
+        --feature low:-400,0,240,350 --feature ridge:700,0,120,300,900,0 \
+        --gradient 0,-60
+
+    # A GFS analysis already on disk, or fetched from the public AWS archive
+    tools/challenge/make_target.py etc/Met/Targets/jan15 --gfs gfs.t12z.pgrb2.0p25.anl --center 45,-95
+    tools/challenge/make_target.py etc/Met/Targets/jan15 --gfs-time 2026-01-15T12 --center 45,-95
+
+It writes `<prefix>.mst`, the target file for the sandbox, and three
+letter-size PDFs: `-contours` (the default handout), `-color`, and
+`-key` (the answer key, with the target's vorticity). `--help` lists
+every option; `--preset surface` makes a sea-level pressure target and
+`--large-print` a large-print map.
+
+- **Sand limits.** The script reports the deepest dig and highest ridge
+  each target needs, and stops if they exceed `--max-dig` (default 8 cm)
+  or `--max-ridge` (default 10 cm). `--rescale` shrinks the pattern to
+  fit instead and says by how much. Set the two limits to the real box.
+- **Sand is conserved.** Level sand stands for the target's own average,
+  rounded to a contour, and that value is printed on the map. A fixed
+  `--ref-value` far from the average gets a warning that sand would have
+  to be added or removed.
+- **Map projection for GFS targets:** azimuthal equidistant about the box
+  center, north up, so distances and directions from the center are
+  true.
+- **Print scale.** The box is printed at the largest simple fraction
+  that fits the page: 1/5 for a 100 cm by 75 cm box on letter paper,
+  stated on the map with a 500 km scale bar. Print at 100%, not "fit to
+  page".
+- **Not tested:** downloading from the AWS archive, and reading a real
+  GFS GRIB2 file. The regridding is tested with a synthetic
+  latitude-longitude file.
+
+**Running a round:** load the target from the control panel's Challenge
+section (or `challenge load`), press Start, let students build, then
+Score. Reveal shows the target's contours dashed; the difference maps
+shade sand minus target for height or for vorticity.
+
+**Scores** compare the sand with the target over the box interior, with
+the border band left out and both smoothed the same way:
+
+| Score | Meaning |
+| --- | --- |
+| Height: too high / too low | Mean of sand minus target |
+| Height: error | Root-mean-square difference after removing that mean |
+| Height: pattern match | Correlation of the two fields, 1 for the same shape |
+| Vorticity: error | Root-mean-square difference in 10⁻⁵ s⁻¹ |
+| Vorticity: pattern match | Correlation of the two vorticity fields |
+
+A low in the right place that is too wide and shallow keeps a good
+height match and loses on vorticity; that is the intended lesson. The
+sandbox scores its most recent filtered frame: the stock depth filter
+holds the last steady value wherever hands are in the way.
+`Met/tests/ScoreTarget` scores a target against another target or a
+synthetic surface from the command line, with no sandbox running.
+
+The target file format is documented in `Met/Challenge.h`.
+`etc/Met/Targets/example-low-and-high` is a ready-made example.
+
 ## Colormaps
 
 The sandbox reads plain `value R G B` files and has no Python
@@ -178,6 +251,8 @@ carry Apache-style licenses, and balance covers the blue-to-red role.
 | --- | --- |
 | `tools/keypad/met_keypad.py` | Keypad daemon. Reads a USB number pad through python3-evdev, claims it exclusively, and sends the commands in `tools/keypad/keymap.txt` |
 | `tools/panel/met_panel.py` | Control panel (Python, GTK 3). A separate program; closing or killing it never stops the sandbox |
+| `tools/challenge/make_target.py` | Development machine only. Makes a challenge target file and its printable maps |
+| `Met/tests/ScoreTarget` | Scores a target against another target or a synthetic surface, with no sandbox running |
 | `tools/colormaps/make_colormaps.py` | Development machine only. Exports the maps listed in `tools/colormaps/catalogue.txt` from matplotlib and cmocean into `etc/Met/Colormaps` and `etc/Met/TopoColormaps`, after the color-vision check |
 | `tools/colormaps/cvd.py` | The color-vision check on its own, for any `value R G B` colormap file. Standard library only |
 | `bin/MakeSyntheticFrames` | Writes an analytic sand surface as `.depth`/`.color` files that an unmodified SARndbox plays back with `-f` |
@@ -187,6 +262,7 @@ carry Apache-style licenses, and balance covers the blue-to-red role.
     make -C Met/tests test          # CPU physics, needs only a C++ compiler
     python3 tools/keypad/test_keymap.py
     python3 tools/colormaps/test_colormaps.py   # color-vision check and shipped maps
+    python3 tools/challenge/test_make_target.py # target prep; needs numpy and matplotlib
 
-All three run under GitHub Actions on every commit
+All four run under GitHub Actions on every commit
 (`.github/workflows/met-tests.yml`).

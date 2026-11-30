@@ -22,14 +22,15 @@ with the Met Sandbox; if not, write to the Free Software Foundation,
 Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
 ***********************************************************************/
 
-uniform sampler2D fieldSampler; // Luminance: field value minus the base-plane value, in field units; alpha: Laplacian of the more strongly smoothed field
+uniform sampler2D fieldSampler; // Red: field value minus the base-plane value, in field units; green: the quantity the overlay shades; blue: the challenge target's field, like red
 uniform sampler2D fillMapSampler; // Color map for the fill, as a 2-row texture: row 0 is the current map, row 1 the map being faded in
 uniform sampler2D overlayMapSampler; // Diverging color map for the overlay
 uniform vec2 fieldSize; // Size of the field texture in texels
 uniform vec4 fillParams; // Fill value at color map start, 1/(value range), fill opacity, cross-fade between the two color maps
-uniform vec4 overlayParams; // Factor from Laplacian to overlay value, 1/(overlay value at the ends of the color map), overlay opacity, width of the masked border band in box coordinates
+uniform vec4 overlayParams; // Factor from the green channel to overlay value, 1/(overlay value at the ends of the color map), overlay opacity, width of the masked border band in box coordinates
 uniform vec4 contourParams; // 1/(contour interval), contour opacity, line half-width in pixels, base contour half-width in pixels
 uniform vec4 baseColor; // Surface color where there is no fill; alpha is the overall brightness, used to fade in from black
+uniform vec4 targetParams; // Opacity of the challenge target's contours, line half-width in pixels, dash period in pixels, unused
 uniform float linearOutput; // 1 if the frame buffer converts linear colors to sRGB on output, as Vrui's non-linear windows do; 0 otherwise
 
 varying vec2 boxCoord;
@@ -43,7 +44,7 @@ vec4 cubicWeights(float t)
 	return vec4(1.0-3.0*t+3.0*t2-t3,4.0-6.0*t2+3.0*t3,1.0+3.0*t+3.0*t2-3.0*t3,t3)/6.0;
 	}
 
-vec2 sampleField(vec2 coord)
+vec3 sampleField(vec2 coord)
 	{
 	vec2 texel=coord*fieldSize-vec2(0.5);
 	vec2 base=floor(texel);
@@ -56,8 +57,8 @@ vec2 sampleField(vec2 coord)
 	vec2 w1=vec2(wx.z+wx.w,wy.z+wy.w);
 	vec2 o0=(base-vec2(0.5)+vec2(wx.y,wy.y)/w0)/fieldSize;
 	vec2 o1=(base+vec2(1.5)+vec2(wx.w,wy.w)/w1)/fieldSize;
-	return (texture2D(fieldSampler,vec2(o0.x,o0.y)).ra*w0.x+texture2D(fieldSampler,vec2(o1.x,o0.y)).ra*w1.x)*w0.y
-	      +(texture2D(fieldSampler,vec2(o0.x,o1.y)).ra*w0.x+texture2D(fieldSampler,vec2(o1.x,o1.y)).ra*w1.x)*w1.y;
+	return (texture2D(fieldSampler,vec2(o0.x,o0.y)).rgb*w0.x+texture2D(fieldSampler,vec2(o1.x,o0.y)).rgb*w1.x)*w0.y
+	      +(texture2D(fieldSampler,vec2(o0.x,o1.y)).rgb*w0.x+texture2D(fieldSampler,vec2(o1.x,o1.y)).rgb*w1.x)*w1.y;
 	}
 
 float lineCoverage(float level,float halfWidth) // Coverage of an antialiased iso-line at integer values of level
@@ -79,7 +80,7 @@ void main()
 		return;
 		}
 	
-	vec2 field=sampleField(boxCoord);
+	vec3 field=sampleField(boxCoord);
 	vec3 color=baseColor.rgb;
 	
 	/* Color fill, tied to fixed physical values: */
@@ -116,6 +117,19 @@ void main()
 		float level=field.x*contourParams.x;
 		float halfWidth=abs(level)<0.5?contourParams.w:contourParams.z;
 		color=mix(color,vec3(0.0),lineCoverage(level,halfWidth)*contourParams.y);
+		}
+	
+	/* The challenge target's contours: dashed, with a light casing so they stand apart from the sand's own solid lines on any fill: */
+	if(targetParams.x>0.0)
+		{
+		float level=field.z*contourParams.x;
+		
+		/* Dash along whichever screen axis the line runs closer to, so lines of every direction are dashed: */
+		vec2 across=vec2(dFdx(level),dFdy(level));
+		float along=abs(across.x)>abs(across.y)?gl_FragCoord.y:gl_FragCoord.x;
+		float dash=step(0.45,fract(along/targetParams.z));
+		color=mix(color,vec3(1.0),lineCoverage(level,targetParams.y+1.5)*dash*targetParams.x);
+		color=mix(color,vec3(0.0),lineCoverage(level,targetParams.y)*dash*targetParams.x);
 		}
 	
 	/* Color maps are stored as sRGB values; convert if the frame buffer expects linear ones, so colors match the printed maps: */

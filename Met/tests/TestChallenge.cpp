@@ -118,7 +118,7 @@ int main(void)
 	
 	/* Target files: */
 	{
-	writeFile(tmp,"MetSandboxTarget 1\n# a comment\nname Two lows  and a ridge\npreset surface\nrefValue 1004\nscalePerCm 4\ncontourInterval 2\nmapWidthKm 2400\ncolormap cividis\norientation north\nsource test\nfutureKey whatever\ngridSize 3 2\nboxSizeCm 100 75\ndata\n0 1.5 -2\n3 4 5e-1\n");
+	writeFile(tmp,"MetSandboxTarget 1\n# a comment\nname Two lows  and a ridge\npreset surface\nrefValue 1004\nscalePerCm 4\ncontourInterval 2\nmapWidthKm 2400\ncolormap cividis\nfillRange 980 1030\norientation north\nsource test\nfutureKey whatever\ngridSize 3 2\nboxSizeCm 100 75\ndata\n0 1.5 -2\n3 4 5e-1\n");
 	Target target;
 	bool loaded=true;
 	try
@@ -136,6 +136,7 @@ int main(void)
 		check(target.name=="Two lows  and a ridge","the name keeps its inner spaces");
 		check(target.preset.kind==Preset::Surface&&target.preset.refValue==1004.0&&target.preset.scalePerCm==4.0&&target.preset.contourInterval==2.0,"preset, reference value, scale, and interval are read");
 		check(target.mapWidthKm==2400.0&&target.colormap=="cividis"&&target.boxSizeCm[1]==75.0,"map width, color map, and box size are read");
+		check(target.haveFillRange&&target.fillRange[0]==980.0&&target.fillRange[1]==1030.0,"the fill range is read");
 		check(target.heightCm.width==3&&target.heightCm.height==2,"the grid has the stated size");
 		check(target.heightCm(1,0)==1.5f&&target.heightCm(2,0)==-2.0f&&target.heightCm(0,1)==3.0f&&target.heightCm(2,1)==0.5f,"the first row is the south edge, the first number the west end");
 		}

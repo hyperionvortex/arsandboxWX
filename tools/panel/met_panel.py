@@ -46,12 +46,16 @@ SHORTCUTS = {
     "i": ("metContourInterval next", "Next contour interval"),
     "z": ("pause", "Freeze / release sand reading"),
     "0": ("reset", "Reset to the profile's defaults"),
+    "s": ("challenge score", "Challenge: score the sand"),
+    "d": ("challenge reveal toggle", "Challenge: show or hide the target's contours"),
+    "x": ("challenge difference next", "Challenge: next difference map"),
 }
 
 
 class Panel(Gtk.Window):
-    def __init__(self, pipe_path, status_path):
+    def __init__(self, pipe_path, status_path, target_dir):
         super().__init__(title="Met Sandbox control panel")
+        self.target_dir = target_dir
         self.pipe_path = pipe_path
         self.status_path = status_path
         self.pipe_fd = None
@@ -123,6 +127,30 @@ class Panel(Gtk.Window):
         button = Gtk.Button(label="Apply smoothing")
         button.connect("clicked", lambda b: self.send("smoothing %g %g" % (self.sigma1.get_value(), self.sigma2.get_value())))
         box.pack_start(button, False, False, 0)
+
+        # Challenge
+        box = self.group(right, "Challenge")
+        self.target = Gtk.Label(xalign=0)
+        box.pack_start(self.target, False, False, 0)
+        row = Gtk.Box(spacing=6)
+        box.pack_start(row, False, False, 0)
+        for label, action in (("Load target...", self.on_load_target), ("Start", lambda b: self.send("challenge start")), ("Clear", lambda b: self.send("challenge clear"))):
+            button = Gtk.Button(label=label)
+            button.connect("clicked", action)
+            row.pack_start(button, True, True, 0)
+        row = Gtk.Box(spacing=6)
+        box.pack_start(row, False, False, 0)
+        for label, command in (("Score   [S]", "challenge score"), ("Hide score", "challenge score off")):
+            button = Gtk.Button(label=label)
+            button.connect("clicked", lambda b, c=command: self.send(c))
+            row.pack_start(button, True, True, 0)
+        self.target_contours = Gtk.CheckButton(label="Show the target's contours, dashed (hint and reveal)   [D]")
+        self.target_contours.connect("toggled", self.on_switch, "challenge reveal")
+        box.pack_start(self.target_contours, False, False, 0)
+        self.difference = self.radio_row(box, (("off", "No difference map"), ("height", "Height"), ("vorticity", "Vorticity   [X]")), lambda v: "challenge difference " + v)
+        self.score = Gtk.Label(xalign=0)
+        self.score.set_line_wrap(True)
+        box.pack_start(self.score, False, False, 0)
 
         # Topography
         box = self.group(left, "Topography mode")
@@ -230,6 +258,26 @@ class Panel(Gtk.Window):
         name = GLib.DateTime.new_now_local().format("met-sandbox-%Y%m%d-%H%M%S.png")
         self.send("screenshot " + os.path.join(os.path.expanduser("~"), name))
 
+    def on_load_target(self, button):
+        dialog = Gtk.FileChooserDialog(title="Load a challenge target", parent=self, action=Gtk.FileChooserAction.OPEN)
+        dialog.add_buttons(Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL, Gtk.STOCK_OPEN, Gtk.ResponseType.OK)
+        targets = Gtk.FileFilter()
+        targets.set_name("Met Sandbox targets (*.mst)")
+        targets.add_pattern("*.mst")
+        dialog.add_filter(targets)
+        if os.path.isdir(self.target_dir):
+            dialog.set_current_folder(self.target_dir)
+        name = dialog.get_filename() if dialog.run() == Gtk.ResponseType.OK else None
+        dialog.destroy()
+        if name is None:
+            return
+        if any(c.isspace() for c in name):
+            # Commands are split at spaces, so such a path cannot be sent
+            self.score.set_text("Cannot load %s: the path contains a space. Rename the file or folder." % name)
+            return
+        self.target_dir = os.path.dirname(name)
+        self.send("challenge load " + name)
+
     def on_key(self, window, event):
         # Leave typing in number boxes alone
         if isinstance(self.get_focus(), Gtk.SpinButton):
@@ -285,6 +333,20 @@ class Panel(Gtk.Window):
                     spin.set_value(float(status[key].split()[index]))
             self.cross_angle.set_text("Wind crosses contours at %.0f degrees" % float(status.get("crossAngle", "0")))
             self.colormap.set_text("Colormap: %s   Units: %s" % (status.get("colormap", "?"), status.get("units", "?")))
+            self.target.set_text("Target: %s" % status.get("target", "none"))
+            self.target_contours.set_active(on("targetContours"))
+            if status.get("difference") in self.difference:
+                self.difference[status["difference"]].set_active(True)
+            lines = [status.get("challengeMessage", "")]
+            if "scoreHeightRmse" in status:
+                units = status.get("units", "")
+                bias = float(status["scoreHeightBias"])
+                lines.append("Height: %s, error %.0f %s after removing that, pattern match %.2f" % ("level on average" if round(abs(bias)) == 0 else "%.0f %s too %s on average" % (abs(bias), units, "high" if bias > 0 else "low"), float(status["scoreHeightRmse"]), units, float(status["scoreHeightCorrelation"])))
+                if "scoreVorticityRmse" in status:
+                    lines.append("Vorticity: error %.1f x1e-5/s, pattern match %.2f" % (float(status["scoreVorticityRmse"]), float(status["scoreVorticityCorrelation"])))
+                else:
+                    lines.append("Vorticity: no score (Coriolis is off, or there is nothing to compare)")
+            self.score.set_text("\n".join(line for line in lines if line))
             self.frame_time.set_text("Frame time when last changed: %.1f ms" % float(status.get("frameTimeMs", "0")))
         finally:
             self.updating = False
@@ -296,8 +358,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--pipe", default=os.path.join(run, "control"))
     parser.add_argument("--status", default=os.path.join(run, "status"))
+    parser.add_argument("--targets", default=os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "etc", "Met", "Targets"), help="folder the Load target dialog opens in")
     args = parser.parse_args()
-    panel = Panel(args.pipe, args.status)
+    panel = Panel(args.pipe, args.status, args.targets)
     panel.connect("destroy", Gtk.main_quit)
     panel.show_all()
     Gtk.main()

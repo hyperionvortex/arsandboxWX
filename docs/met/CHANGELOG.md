@@ -25,6 +25,11 @@ Changes relative to Augmented Reality Sandbox 5.1 (upstream commit
   approximations, with an automatic color-vision check.
 - Stock `colorMap` command: a map loaded while running now uses its own
   elevation range instead of the range of the map it replaces.
-- Unit tests for the CPU physics, the key map, and the colormaps, run by
-  GitHub Actions.
+- Challenge mode: target files, a prep script that makes them and their
+  printable maps from an idealized pattern or a GFS field, scoring on
+  height and vorticity, dashed target contours, and difference maps.
+- Switching between overlays (vorticity, convergence, difference maps)
+  now fades the old one out before the new one fades in.
+- Unit tests for the CPU physics, challenge scoring, the key map, the
+  colormaps, and the target prep script, run by GitHub Actions.
 - Makefile: default `VRUI_MAKEDIR` corrected from Vrui-14.0 to Vrui-14.1.
