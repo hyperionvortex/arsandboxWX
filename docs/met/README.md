@@ -184,8 +184,11 @@ every option; `--preset surface` makes a sea-level pressure target and
   that fits the page: 1/5 for a 100 cm by 75 cm box on letter paper,
   stated on the map with a 500 km scale bar. Print at 100%, not "fit to
   page".
-- **Not tested:** downloading from the AWS archive, and reading a real
-  GFS GRIB2 file. The regridding is tested with a synthetic
+- **Tested with real data once:** the 500 hPa height analysis for
+  28 November 2026 12Z, fetched from the AWS archive (about 1 MB for the
+  one field). The value at the box center matched the file's own value
+  at that point to 0.2 m. Sea-level pressure from a real file has not
+  been tried; the regridding itself is also tested with a synthetic
   latitude-longitude file.
 
 **Running a round:** load the target from the control panel's Challenge
@@ -212,7 +215,9 @@ holds the last steady value wherever hands are in the way.
 synthetic surface from the command line, with no sandbox running.
 
 The target file format is documented in `Met/Challenge.h`.
-`etc/Met/Targets/example-low-and-high` is a ready-made example.
+`etc/Met/Targets` holds two ready-made examples: `example-low-and-high`
+(idealized) and `example-gfs-2026-11-28` (a real 500 hPa analysis over
+central North America; GFS data are in the public domain).
 
 ## Colormaps
 

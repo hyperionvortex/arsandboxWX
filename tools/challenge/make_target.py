@@ -367,6 +367,10 @@ def draw_map(file_name, kind, info, large_print=False, paper="letter"):
         limit = info["overlay_max"]
         image = ax.imshow(info["vorticity"], origin="lower", extent=extent, cmap=load_colormap(info["overlay_colormap"]), vmin=-limit, vmax=limit, interpolation="bilinear", aspect="auto")
         ax.contour(x, y, info["vorticity"], levels=[0.0], colors="k", linewidths=line * 0.8, linestyles="dashed")
+        # The sandbox masks a band along the walls and leaves it out of the score; gray it here too:
+        band = info["border_km"]
+        for corner, w, h in (((-half_w, -half_h), 2 * half_w, band), ((-half_w, half_h - band), 2 * half_w, band), ((-half_w, -half_h + band), band, 2 * (half_h - band)), ((half_w - band, -half_h + band), band, 2 * (half_h - band))):
+            ax.add_patch(matplotlib.patches.Rectangle(corner, w, h, facecolor="0.75", edgecolor="none", zorder=1.5))
         bar = fig.add_axes([left / page_cm[0], 1.1 / page_cm[1], 6.0 / page_cm[0], 0.35 / page_cm[1]])
         fig.colorbar(image, cax=bar, orientation="horizontal")
         bar.tick_params(labelsize=font * 0.85)
@@ -503,7 +507,7 @@ def make_target(args):
     info = dict(
         name=args.name, preset=args.preset, ref=ref, interval=interval, map_width_km=args.map_width_km, box_cm=box_cm, grid_size=grid_size,
         field=smooth, vorticity=vorticity, colormap=args.colormap, overlay_colormap=args.overlay_colormap, fill_range=fill_range,
-        overlay_max=args.overlay_max, latitude=latitude, source=source, build_note=build_note,
+        overlay_max=args.overlay_max, border_km=args.border_km, latitude=latitude, source=source, build_note=build_note,
     )
     files = [args.prefix + ".mst"]
     map_cm = None
@@ -538,6 +542,7 @@ def build_parser():
     parser.add_argument("--fill-range", help="LOW,HIGH field values at the ends of the fill colormap; default: the preset's")
     parser.add_argument("--overlay-colormap", default="balance", help="colormap for the answer key (default balance)")
     parser.add_argument("--overlay-max", type=float, default=20.0, help="vorticity at the ends of the answer key's colormap, in 1e-5/s (default 20)")
+    parser.add_argument("--border-km", type=float, default=150.0, help="width of the band along the walls that the sandbox masks and leaves out of the score (default 150)")
     parser.add_argument("--latitude", type=float, help="latitude for the answer key's vorticity; default 45, or the box center for GFS")
     parser.add_argument("--smoothing", type=float, nargs=2, default=(150.0, 300.0), metavar=("CONTOURS", "VORTICITY"), help="the sandbox's smoothing widths in km (default 150 300)")
     parser.add_argument("--large-print", action="store_true", help="larger text and heavier lines")
