@@ -24,7 +24,7 @@
 # matches the default Vrui installation; if Vrui's installation
 # directory was changed during Vrui's installation, the directory below
 # must be adapted.
-VRUI_MAKEDIR = /usr/local/share/Vrui-14.0/make
+VRUI_MAKEDIR = /usr/local/share/Vrui-14.1/make
 
 # Base installation directory for the Augmented Reality Sandbox. If this
 # is set to the default of $(PROJECT_ROOT), the Augmented Reality
@@ -91,6 +91,9 @@ CONFIGS += Config.h
 EXECUTABLES += $(EXEDIR)/CalibrateProjector \
                $(EXEDIR)/SARndbox \
                $(EXEDIR)/SARndboxClient
+
+# Met Sandbox additions:
+EXECUTABLES += $(EXEDIR)/MakeSyntheticFrames
 
 ALL = $(EXECUTABLES)
 
@@ -221,6 +224,19 @@ $(EXEDIR)/SARndboxClient: PACKAGES += MYGLSUPPORT MYGLWRAPPERS
 $(EXEDIR)/SARndboxClient: $(SARNDBOXCLIENT_SOURCES:%.cpp=$(OBJDIR)/%.o)
 .PHONY: SARndboxClient
 SARndboxClient: $(EXEDIR)/SARndboxClient
+
+#
+# Met Sandbox: utility to write synthetic 3D video files for testing:
+#
+
+MAKESYNTHETICFRAMES_SOURCES = Met/MakeSyntheticFrames.cpp
+
+$(MAKESYNTHETICFRAMES_SOURCES:%.cpp=$(OBJDIR)/%.o): | $(DEPDIR)/config
+
+$(EXEDIR)/MakeSyntheticFrames: PACKAGES += MYKINECT MYVIDEO MYIO
+$(EXEDIR)/MakeSyntheticFrames: $(MAKESYNTHETICFRAMES_SOURCES:%.cpp=$(OBJDIR)/%.o)
+.PHONY: MakeSyntheticFrames
+MakeSyntheticFrames: $(EXEDIR)/MakeSyntheticFrames
 
 ########################################################################
 # Specify installation rules

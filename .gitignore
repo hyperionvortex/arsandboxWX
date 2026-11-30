@@ -4,4 +4,6 @@ d/
 o/
 Make.sh
 
-.vscode/
+.vscode/testdata/
+*.depth
+*.color
