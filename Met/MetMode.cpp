@@ -1,0 +1,1080 @@
+/***********************************************************************
+MetMode - The sandbox's meteorology mode.
+Copyright (c) 2026 Met Sandbox contributors
+
+This file is part of the Met Sandbox, a fork of the Augmented Reality
+Sandbox (SARndbox) by Oliver Kreylos.
+
+The Met Sandbox is free software; you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by the
+Free Software Foundation; either version 2 of the License, or (at your
+option) any later version.
+
+The Met Sandbox is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+General Public License for more details.
+
+You should have received a copy of the GNU General Public License along
+with the Met Sandbox; if not, write to the Free Software Foundation,
+Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
+***********************************************************************/
+
+#include "MetMode.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <math.h>
+#include <iostream>
+#include <fstream>
+#include <stdexcept>
+#include <Misc/MessageLogger.h>
+#include <Misc/StandardValueCoders.h>
+#include <Misc/CompoundValueCoders.h>
+#include <IO/OpenFile.h>
+#include <IO/ValueSource.h>
+#include <Geometry/Point.h>
+#include <Geometry/Vector.h>
+#include <GL/gl.h>
+#include <GL/GLContextData.h>
+#include <GL/GLFont.h>
+#include <GL/Extensions/GLARBFragmentShader.h>
+#include <GL/Extensions/GLARBMultitexture.h>
+#include <GL/Extensions/GLARBTextureFloat.h>
+#include <GL/Extensions/GLARBVertexShader.h>
+#include <Vrui/Vrui.h>
+#include <Vrui/VRWindow.h>
+
+#include "../TextureTracker.h"
+#include "../ShaderHelper.h"
+#include "../DepthImageRenderer.h"
+
+namespace Met {
+
+namespace {
+
+/****************
+Helper functions:
+****************/
+
+bool is(const std::string& token,const char* pattern)
+	{
+	return strcasecmp(token.c_str(),pattern)==0;
+	}
+
+bool setSwitch(bool& value,const std::vector<std::string>& tokens) // Applies an on / off / toggle argument to a switch; returns false if the argument is malformed
+	{
+	if(tokens.size()==1||is(tokens[1],"toggle"))
+		value=!value;
+	else if(is(tokens[1],"on"))
+		value=true;
+	else if(is(tokens[1],"off"))
+		value=false;
+	else
+		return false;
+	return true;
+	}
+
+double clampValue(double value,double min,double max)
+	{
+	return value<min?min:(value>max?max:value);
+	}
+
+}
+
+/**********************************
+Methods of class MetMode::DataItem:
+**********************************/
+
+MetMode::DataItem::DataItem(void)
+	:fieldTexture(0),fieldVersion(0),
+	 fillMapTexture(0),fillMapVersion(0),
+	 overlayMapTexture(0)
+	{
+	glGenTextures(1,&fieldTexture);
+	glGenTextures(1,&fillMapTexture);
+	glGenTextures(1,&overlayMapTexture);
+	}
+
+MetMode::DataItem::~DataItem(void)
+	{
+	glDeleteTextures(1,&fieldTexture);
+	glDeleteTextures(1,&fillMapTexture);
+	glDeleteTextures(1,&overlayMapTexture);
+	}
+
+/************************
+Methods of class MetMode:
+************************/
+
+void* MetMode::processingThreadMethod(void)
+	{
+	unsigned int lastVersion=0;
+	Grid heightSum(gridSize[0],gridSize[1]),heightCount(gridSize[0],gridSize[1]),height(gridSize[0],gridSize[1]);
+	bool haveHeight=false;
+	unsigned int lastFrameVersion=0;
+	
+	while(true)
+		{
+		Kinect::FrameBuffer frame;
+		unsigned int frameVersion;
+		Preset preset;
+		double sigma1,sigma2;
+		{
+		Threads::MutexCond::Lock inputLock(inputCond);
+		while(keepRunning&&lastVersion==inputVersion)
+			inputCond.wait(inputLock);
+		if(!keepRunning)
+			break;
+		lastVersion=inputVersion;
+		frame=inputFrame;
+		frameVersion=inputFrameVersion;
+		preset=processPreset;
+		sigma1=processSigma1;
+		sigma2=processSigma2;
+		}
+		
+		if(frameVersion!=lastFrameVersion)
+			{
+			/*****************************************************************
+			Resample the filtered depth frame, which is aligned with the
+			camera, onto the grid, which is aligned with the box: unproject
+			every depth pixel into box space and average the heights of all
+			pixels landing in each cell.
+			*****************************************************************/
+			
+			lastFrameVersion=frameVersion;
+			std::fill(heightSum.values.begin(),heightSum.values.end(),0.0f);
+			std::fill(heightCount.values.begin(),heightCount.values.end(),0.0f);
+			const float* dPtr=frame.getData<float>();
+			unsigned int frameWidth=frame.getSize(0),frameHeight=frame.getSize(1);
+			const double* m=boxFromDepth;
+			double cellX=double(gridSize[0])/boxSize[0];
+			double cellY=double(gridSize[1])/boxSize[1];
+			for(unsigned int y=0;y<frameHeight;++y)
+				{
+				double py=double(y)+0.5;
+				for(unsigned int x=0;x<frameWidth;++x,++dPtr)
+					{
+					double px=double(x)+0.5;
+					double d=double(*dPtr);
+					double w=m[12]*px+m[13]*py+m[14]*d+m[15];
+					double bx=(m[0]*px+m[1]*py+m[2]*d+m[3])/w;
+					double by=(m[4]*px+m[5]*py+m[6]*d+m[7])/w;
+					double bz=(m[8]*px+m[9]*py+m[10]*d+m[11])/w;
+					int cx=int(floor((bx+boxSize[0]*0.5)*cellX));
+					int cy=int(floor((by+boxSize[1]*0.5)*cellY));
+					if(cx>=0&&cx<gridSize[0]&&cy>=0&&cy<gridSize[1])
+						{
+						heightSum(cx,cy)+=float(bz);
+						heightCount(cx,cy)+=1.0f;
+						}
+					}
+				}
+			
+			/* Average, then fill cells the camera did not see from their neighbors: */
+			int numEmpty=0;
+			for(size_t i=0;i<height.values.size();++i)
+				{
+				if(heightCount.values[i]>0.0f)
+					height.values[i]=heightSum.values[i]/heightCount.values[i];
+				else
+					++numEmpty;
+				}
+			for(int pass=0;numEmpty>0&&numEmpty<gridSize[0]*gridSize[1]&&pass<gridSize[0]+gridSize[1];++pass)
+				{
+				std::vector<float> newCount(heightCount.values);
+				numEmpty=0;
+				for(int y=0;y<gridSize[1];++y)
+					for(int x=0;x<gridSize[0];++x)
+						if(heightCount(x,y)==0.0f)
+							{
+							float sum=0.0f;
+							int count=0;
+							for(int dy=-1;dy<=1;++dy)
+								for(int dx=-1;dx<=1;++dx)
+									{
+									int nx=x+dx,ny=y+dy;
+									if(nx>=0&&nx<gridSize[0]&&ny>=0&&ny<gridSize[1]&&heightCount(nx,ny)>0.0f)
+										{
+										sum+=height(nx,ny);
+										++count;
+										}
+									}
+							if(count>0)
+								{
+								height(x,y)=sum/float(count);
+								newCount[size_t(y)*size_t(gridSize[0])+size_t(x)]=1.0f;
+								}
+							else
+								++numEmpty;
+							}
+				heightCount.values.swap(newCount);
+				}
+			if(numEmpty==gridSize[0]*gridSize[1])
+				std::fill(height.values.begin(),height.values.end(),0.0f);
+			haveHeight=true;
+			}
+		
+		if(haveHeight)
+			{
+			/* Derive all fields and post them to the foreground thread: */
+			Result& result=results.startNewValue();
+			result.preset=preset;
+			calcFields(height,preset,mapWidth*1000.0/double(gridSize[0]),sigma1*1000.0,sigma2*1000.0,result.fields);
+			findExtrema(result.fields.value,extremaRadius,int(ceil(borderWidth/mapWidth*double(gridSize[0]))),float(markerProminence*preset.contourInterval),result.extrema);
+			results.postNewValue();
+			Vrui::requestUpdate();
+			}
+		}
+	
+	return 0;
+	}
+
+void MetMode::pushProcessSettings(void)
+	{
+	Threads::MutexCond::Lock inputLock(inputCond);
+	processPreset=state.presets[state.preset];
+	processSigma1=state.sigma1;
+	processSigma2=state.sigma2;
+	++inputVersion;
+	inputCond.signal();
+	}
+
+void MetMode::loadColorMap(const std::string& name,MetMode::ColorMap& colorMap) const
+	{
+	/* Read the color map's keys; the file has one "value red green blue" row per key, like SARndbox's height color maps: */
+	std::vector<double> keys;
+	std::vector<double> colors;
+	try
+		{
+		std::string fileName=name[0]=='/'?name:colormapDir+"/"+name+".cpt";
+		IO::ValueSource source(IO::openFile(fileName.c_str()));
+		source.setPunctuation("\n");
+		source.skipWs();
+		while(!source.eof())
+			{
+			keys.push_back(source.readNumber());
+			for(int i=0;i<3;++i)
+				colors.push_back(source.readNumber()/255.0);
+			if(!source.isLiteral('\n'))
+				throw std::runtime_error("malformed color map row");
+			}
+		if(keys.size()<2)
+			throw std::runtime_error("fewer than two rows");
+		}
+	catch(const std::runtime_error& err)
+		{
+		Misc::formattedUserWarning("MetMode: Cannot read color map %s due to exception %s; using gray instead",name.c_str(),err.what());
+		keys.clear();
+		colors.clear();
+		keys.push_back(0.0);
+		keys.push_back(1.0);
+		for(int i=0;i<3;++i)
+			colors.push_back(0.15);
+		for(int i=0;i<3;++i)
+			colors.push_back(0.95);
+		}
+	
+	/* Resample the keys onto 256 evenly spaced entries across the key range: */
+	colorMap.resize(256*3);
+	size_t key=0;
+	for(int i=0;i<256;++i)
+		{
+		double v=keys.front()+(keys.back()-keys.front())*double(i)/255.0;
+		while(key+2<keys.size()&&v>keys[key+1])
+			++key;
+		double t=clampValue((v-keys[key])/(keys[key+1]-keys[key]),0.0,1.0);
+		for(int c=0;c<3;++c)
+			colorMap[size_t(i)*3+size_t(c)]=GLfloat(colors[key*3+size_t(c)]*(1.0-t)+colors[(key+1)*3+size_t(c)]*t);
+		}
+	}
+
+void MetMode::updateTargets(void)
+	{
+	fillOpacity.target=state.fill?1.0f:0.0f;
+	overlayOpacity.target=(state.vorticity||state.convergence)?0.85f:0.0f;
+	contourOpacity.target=state.contours?1.0f:0.0f;
+	barbOpacity.target=state.barbs?1.0f:0.0f;
+	markerOpacity.target=state.markers?1.0f:0.0f;
+	}
+
+void MetMode::updateBarbs(void)
+	{
+	barbInstances.clear();
+	if(!haveResult)
+		return;
+	const Result& result=results.getLockedValue();
+	const Fields& fields=result.fields;
+	
+	/* Place barbs on a regular grid centered in the box, staying out of the border band: */
+	double spacing=state.barbSpacing/mapWidth*boxSize[0]; // cm
+	if(spacing<1.0)
+		spacing=1.0;
+	double border=borderWidth/mapWidth*boxSize[0];
+	int nx=int(floor((boxSize[0]-2.0*border)/spacing))+1;
+	int ny=int(floor((boxSize[1]-2.0*border)/spacing))+1;
+	if(nx<1||ny<1)
+		return;
+	if(barbSteps.size()!=size_t(nx)*size_t(ny))
+		barbSteps.assign(size_t(nx)*size_t(ny),-1);
+	double x0=-0.5*double(nx-1)*spacing;
+	double y0=-0.5*double(ny-1)*spacing;
+	double cellsPerCm=double(gridSize[0])/boxSize[0];
+	const Preset& preset=result.preset;
+	for(int iy=0;iy<ny;++iy)
+		for(int ix=0;ix<nx;++ix)
+			{
+			double bx=x0+double(ix)*spacing;
+			double by=y0+double(iy)*spacing;
+			double gx=(bx+boxSize[0]*0.5)*cellsPerCm-0.5;
+			double gy=(by+boxSize[1]*0.5)*cellsPerCm-0.5;
+			Wind wind=calcWind(fields.gradX.sample(gx,gy),fields.gradY.sample(gx,gy),preset,state.dynamics);
+			double speed=wind.speed();
+			int& step=barbSteps[size_t(iy)*size_t(nx)+size_t(ix)];
+			step=barbStep(speed*msToKnots,step);
+			if(step>40)
+				step=40; // Displayed barbs are capped at 200 kt
+			BarbInstance barb;
+			barb.x=float(bx);
+			barb.y=float(by);
+			barb.z=float((double(fields.value.sample(gx,gy))-preset.refValue)/preset.scalePerCm);
+			barb.dx=speed>0.0?float(wind.u/speed):1.0f;
+			barb.dy=speed>0.0?float(wind.v/speed):0.0f;
+			barb.step=step;
+			barbInstances.push_back(barb);
+			}
+	}
+
+void MetMode::writeStatus(void)
+	{
+	writtenStateVersion=stateVersion;
+	if(statusFileName.empty())
+		return;
+	
+	/* Write to a temporary file and rename it, so a reader never sees half a file: */
+	std::string tempName=statusFileName+".tmp";
+	{
+	std::ofstream status(tempName.c_str());
+	const Preset& preset=state.presets[state.preset];
+	status<<"mode "<<(state.active?"met":"topo")<<std::endl;
+	status<<"preset "<<(state.preset==0?"upper":"surface")<<std::endl;
+	status<<"units "<<preset.units()<<std::endl;
+	status<<"refValue "<<preset.refValue<<std::endl;
+	status<<"scalePerCm "<<preset.scalePerCm<<std::endl;
+	status<<"contourInterval "<<preset.contourInterval<<std::endl;
+	status<<"fillRange "<<state.fillRange[state.preset][0]<<' '<<state.fillRange[state.preset][1]<<std::endl;
+	status<<"coriolis "<<(state.dynamics.coriolis?"on":"off")<<std::endl;
+	status<<"latitude "<<state.dynamics.latitude<<std::endl;
+	status<<"friction "<<(state.dynamics.friction?"on":"off")<<std::endl;
+	status<<"frictionAngle "<<state.dynamics.frictionAngle<<std::endl;
+	status<<"crossAngle "<<state.dynamics.crossAngle()<<std::endl;
+	status<<"fill "<<(state.fill?"on":"off")<<std::endl;
+	status<<"contours "<<(state.contours?"on":"off")<<std::endl;
+	status<<"barbs "<<(state.barbs?"on":"off")<<std::endl;
+	status<<"markers "<<(state.markers?"on":"off")<<std::endl;
+	status<<"vorticity "<<(state.vorticity?"on":"off")<<std::endl;
+	status<<"convergence "<<(state.convergence?"on":"off")<<std::endl;
+	status<<"frameTime "<<(state.showFrameTime?"on":"off")<<std::endl;
+	status<<"colormap "<<colormapNames[size_t(state.colormap)]<<std::endl;
+	status<<"smoothing "<<state.sigma1<<' '<<state.sigma2<<std::endl;
+	status<<"barbSpacing "<<state.barbSpacing<<std::endl;
+	status<<"frameTimeMs "<<lastFrameTime*1000.0<<std::endl;
+	}
+	rename(tempName.c_str(),statusFileName.c_str());
+	}
+
+MetMode::MetMode(const Misc::ConfigurationFileSection& cfg,const std::string& configDir,const DepthImageRenderer* sDepthImageRenderer,const MetMode::ONTransform& sBoxTransform,const Point basePlaneCorners[4])
+	:depthImageRenderer(sDepthImageRenderer),
+	 boxTransform(sBoxTransform),
+	 stateVersion(1),writtenStateVersion(0),
+	 fillMapVersion(1),lastColormapChange(-1000.0),
+	 inputVersion(0),inputFrameVersion(0),keepRunning(false),
+	 haveResult(false),fieldVersion(0),
+	 lastBarbUpdate(-1000.0),barbsDirty(true),
+	 pendingAction(0),pendingPreset(0),
+	 lastFrameTime(0.0),
+	 font(0)
+	{
+	/* The box's inside dimensions come from the calibrated corners: */
+	boxSize[0]=(Geometry::dist(basePlaneCorners[0],basePlaneCorners[1])+Geometry::dist(basePlaneCorners[2],basePlaneCorners[3]))*0.5;
+	boxSize[1]=(Geometry::dist(basePlaneCorners[0],basePlaneCorners[2])+Geometry::dist(basePlaneCorners[1],basePlaneCorners[3]))*0.5;
+	
+	/* Read the configuration: */
+	gridSize[0]=cfg.retrieveValue<int>("./gridWidth",160);
+	if(gridSize[0]<16)
+		gridSize[0]=16;
+	gridSize[1]=int(floor(double(gridSize[0])*boxSize[1]/boxSize[0]+0.5));
+	mapWidth=cfg.retrieveValue<double>("./mapWidth",3000.0);
+	
+	state.active=cfg.retrieveValue<bool>("./startInMetMode",false);
+	state.preset=is(cfg.retrieveValue<std::string>("./preset","upper"),"surface")?1:0;
+	state.presets[0]=Preset::upperAir();
+	state.presets[0].refValue=cfg.retrieveValue<double>("./upperAirBaseValue",5520.0);
+	state.presets[0].scalePerCm=cfg.retrieveValue<double>("./upperAirScale",60.0);
+	state.presets[0].contourInterval=cfg.retrieveValue<double>("./upperAirContourInterval",60.0);
+	state.fillRange[0][0]=cfg.retrieveValue<double>("./upperAirFillMin",5100.0);
+	state.fillRange[0][1]=cfg.retrieveValue<double>("./upperAirFillMax",5900.0);
+	state.presets[1]=Preset::surface();
+	state.presets[1].refValue=cfg.retrieveValue<double>("./surfaceBaseValue",1000.0);
+	state.presets[1].scalePerCm=cfg.retrieveValue<double>("./surfaceScale",4.0);
+	state.presets[1].contourInterval=cfg.retrieveValue<double>("./surfaceContourInterval",4.0);
+	state.fillRange[1][0]=cfg.retrieveValue<double>("./surfaceFillMin",972.0);
+	state.fillRange[1][1]=cfg.retrieveValue<double>("./surfaceFillMax",1028.0);
+	state.dynamics.latitude=cfg.retrieveValue<double>("./latitude",45.0);
+	state.dynamics.coriolis=cfg.retrieveValue<bool>("./coriolis",true);
+	state.dynamics.frictionAngle=cfg.retrieveValue<double>("./frictionAngle",30.0);
+	state.dynamics.minRate=cfg.retrieveValue<double>("./minRate",state.dynamics.minRate);
+	state.fill=cfg.retrieveValue<bool>("./fill",true);
+	state.contours=cfg.retrieveValue<bool>("./contours",true);
+	state.barbs=cfg.retrieveValue<bool>("./barbs",true);
+	state.markers=cfg.retrieveValue<bool>("./markers",true);
+	state.vorticity=cfg.retrieveValue<bool>("./vorticity",false);
+	state.convergence=cfg.retrieveValue<bool>("./convergence",false);
+	state.showFrameTime=cfg.retrieveValue<bool>("./showFrameTime",true);
+	state.sigma1=cfg.retrieveValue<double>("./smoothing",150.0);
+	state.sigma2=cfg.retrieveValue<double>("./overlaySmoothing",300.0);
+	state.barbSpacing=cfg.retrieveValue<double>("./barbSpacing",200.0);
+	
+	/* Friction is on by default for the surface preset only; this is re-applied on every preset change: */
+	state.dynamics.friction=state.preset==1;
+	
+	overlayMax=cfg.retrieveValue<double>("./overlayMax",20.0);
+	borderWidth=cfg.retrieveValue<double>("./borderWidth",150.0);
+	contourWidth=cfg.retrieveValue<float>("./contourWidth",1.5f);
+	baseContourWidth=cfg.retrieveValue<float>("./baseContourWidth",3.5f);
+	barbLength=cfg.retrieveValue<float>("./barbLength",3.2f);
+	barbLineWidth=cfg.retrieveValue<float>("./barbLineWidth",2.0f);
+	markerHeight=cfg.retrieveValue<float>("./markerHeight",4.0f);
+	textHeight=cfg.retrieveValue<float>("./textHeight",2.0f);
+	extremaRadius=cfg.retrieveValue<int>("./markerSearchRadius",20);
+	markerProminence=cfg.retrieveValue<double>("./markerProminence",0.5);
+	fadeTime=cfg.retrieveValue<double>("./fadeTime",0.5);
+	statusFileName=cfg.retrieveValue<std::string>("./statusFileName","");
+	
+	/* Load the color maps: */
+	colormapDir=configDir+"/Met/Colormaps";
+	std::vector<std::string> defaultNames;
+	defaultNames.push_back("viridis-approx");
+	defaultNames.push_back("gray");
+	colormapNames=cfg.retrieveValue<std::vector<std::string> >("./fillColormaps",defaultNames);
+	if(colormapNames.empty())
+		colormapNames=defaultNames;
+	state.colormap=0;
+	loadColorMap(colormapNames[0],fillMaps[0]);
+	fillMaps[1]=fillMaps[0];
+	loadColorMap(cfg.retrieveValue<std::string>("./overlayColormap","bluered-approx"),overlayMap);
+	
+	defaults=state;
+	
+	/* Calculate the transformations from depth image space to box space: */
+	PTransform boxFromDepthTransform(boxTransform);
+	boxFromDepthTransform*=depthImageRenderer->getDepthProjection();
+	for(int i=0;i<4;++i)
+		for(int j=0;j<4;++j)
+			boxFromDepth[i*4+j]=boxFromDepthTransform.getMatrix()(i,j);
+	PTransform::Matrix scale=PTransform::Matrix::one;
+	scale(0,0)=1.0/boxSize[0];
+	scale(0,3)=0.5;
+	scale(1,1)=1.0/boxSize[1];
+	scale(1,3)=0.5;
+	boxDepthProjection=PTransform(scale);
+	boxDepthProjection*=boxFromDepthTransform;
+	
+	/* The surface starts dark and fades in: */
+	updateTargets();
+	fillOpacity.current=fillOpacity.target;
+	overlayOpacity.current=overlayOpacity.target;
+	contourOpacity.current=contourOpacity.target;
+	barbOpacity.current=barbOpacity.target;
+	markerOpacity.current=markerOpacity.target;
+	brightness=Fade(0.0f);
+	brightness.target=1.0f;
+	
+	font=Vrui::loadFont("HelveticaMediumUpright");
+	
+	/* Start the background thread: */
+	processPreset=state.presets[state.preset];
+	processSigma1=state.sigma1;
+	processSigma2=state.sigma2;
+	keepRunning=true;
+	processingThread.start(this,&MetMode::processingThreadMethod);
+	}
+
+MetMode::~MetMode(void)
+	{
+	{
+	Threads::MutexCond::Lock inputLock(inputCond);
+	keepRunning=false;
+	inputCond.signal();
+	}
+	processingThread.join();
+	delete font;
+	}
+
+void MetMode::initContext(GLContextData& contextData) const
+	{
+	GLARBFragmentShader::initExtension();
+	GLARBTextureFloat::initExtension();
+	GLARBVertexShader::initExtension();
+	Shader::initExtensions();
+	TextureTracker::initExtensions();
+	
+	DataItem* dataItem=new DataItem;
+	contextData.addDataItem(this,dataItem);
+	
+	/* Create the surface shader: */
+	dataItem->surfaceShader.addShader(compileVertexShader("MetSurfaceShader"));
+	dataItem->surfaceShader.addShader(compileFragmentShader("MetSurfaceShader"));
+	dataItem->surfaceShader.link();
+	dataItem->surfaceShader.setUniformLocation("depthSampler");
+	dataItem->surfaceShader.setUniformLocation("projectionModelviewDepthProjection");
+	dataItem->surfaceShader.setUniformLocation("boxDepthProjection");
+	dataItem->surfaceShader.setUniformLocation("fieldSampler");
+	dataItem->surfaceShader.setUniformLocation("fillMapSampler");
+	dataItem->surfaceShader.setUniformLocation("overlayMapSampler");
+	dataItem->surfaceShader.setUniformLocation("fieldSize");
+	dataItem->surfaceShader.setUniformLocation("fillParams");
+	dataItem->surfaceShader.setUniformLocation("overlayParams");
+	dataItem->surfaceShader.setUniformLocation("contourParams");
+	dataItem->surfaceShader.setUniformLocation("baseColor");
+	dataItem->surfaceShader.setUniformLocation("linearOutput");
+	
+	/* Create the field texture: */
+	glBindTexture(GL_TEXTURE_2D,dataItem->fieldTexture);
+	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+	glTexImage2D(GL_TEXTURE_2D,0,GL_LUMINANCE_ALPHA32F_ARB,gridSize[0],gridSize[1],0,GL_LUMINANCE_ALPHA,GL_FLOAT,0);
+	
+	/* Create the color map textures: */
+	glBindTexture(GL_TEXTURE_2D,dataItem->fillMapTexture);
+	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+	glTexImage2D(GL_TEXTURE_2D,0,GL_RGB8,256,2,0,GL_RGB,GL_FLOAT,0);
+	glBindTexture(GL_TEXTURE_2D,dataItem->overlayMapTexture);
+	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+	glTexImage2D(GL_TEXTURE_2D,0,GL_RGB8,256,1,0,GL_RGB,GL_FLOAT,&overlayMap[0]);
+	glBindTexture(GL_TEXTURE_2D,0);
+	}
+
+void MetMode::receiveFilteredFrame(const Kinect::FrameBuffer& frame)
+	{
+	Threads::MutexCond::Lock inputLock(inputCond);
+	inputFrame=frame;
+	++inputFrameVersion;
+	++inputVersion;
+	inputCond.signal();
+	}
+
+void MetMode::frame(void)
+	{
+	double now=Vrui::getApplicationTime();
+	lastFrameTime=Vrui::getCurrentFrameTime();
+	
+	/* Pick up the newest fields from the background thread: */
+	if(results.lockNewValue())
+		{
+		haveResult=true;
+		++fieldVersion;
+		barbsDirty=true;
+		}
+	
+	if(!state.active)
+		return;
+	
+	/* Advance all cross-fades: */
+	float step=fadeTime>0.0?float(Vrui::getFrameTime()/fadeTime):1.0f;
+	if(step>1.0f)
+		step=1.0f;
+	bool fading=false;
+	fading=brightness.update(step*2.0f)||fading; // A dip to dark and back takes one fade time in total
+	fading=fillOpacity.update(step)||fading;
+	fading=overlayOpacity.update(step)||fading;
+	fading=contourOpacity.update(step)||fading;
+	fading=barbOpacity.update(step)||fading;
+	fading=markerOpacity.update(step)||fading;
+	if(colormapFade.target>0.0f)
+		{
+		if(colormapFade.update(step))
+			fading=true;
+		else
+			{
+			/* The new color map has fully faded in and becomes the current one: */
+			fillMaps[0]=fillMaps[1];
+			++fillMapVersion;
+			colormapFade=Fade(0.0f);
+			}
+		}
+	
+	/* Apply a change that was waiting for the surface to go dark: */
+	if(pendingAction!=0&&brightness.current==0.0f)
+		{
+		if(pendingAction==1)
+			{
+			state.preset=pendingPreset;
+			state.dynamics.friction=state.preset==1;
+			pushProcessSettings();
+			brightness.target=1.0f;
+			}
+		else
+			state.active=false;
+		pendingAction=0;
+		changed();
+		fading=true;
+		}
+	
+	/* Update wind barbs about five times a second: */
+	if(barbsDirty&&now-lastBarbUpdate>=0.2)
+		{
+		updateBarbs();
+		barbsDirty=false;
+		lastBarbUpdate=now;
+		}
+	
+	if(stateVersion!=writtenStateVersion)
+		writeStatus();
+	
+	if(fading||barbsDirty)
+		Vrui::scheduleUpdate(now+1.0/60.0);
+	}
+
+void MetMode::setActive(bool newActive)
+	{
+	if(newActive&&!state.active)
+		{
+		/* Enter meteorology mode dark and fade in: */
+		state.active=true;
+		pendingAction=0;
+		brightness=Fade(0.0f);
+		brightness.target=1.0f;
+		changed();
+		}
+	else if(!newActive&&state.active&&pendingAction!=2)
+		{
+		/* Fade to dark before handing the surface back to topography mode: */
+		pendingAction=2;
+		brightness.target=0.0f;
+		}
+	Vrui::requestUpdate();
+	}
+
+bool MetMode::command(const std::vector<std::string>& tokens)
+	{
+	if(tokens.empty())
+		return false;
+	const std::string& c=tokens[0];
+	bool ok=true;
+	double now=Vrui::getApplicationTime();
+	
+	if(is(c,"mode"))
+		{
+		if(tokens.size()==1||is(tokens[1],"toggle"))
+			setActive(!state.active||pendingAction==2);
+		else if(is(tokens[1],"met"))
+			setActive(true);
+		else if(is(tokens[1],"topo"))
+			setActive(false);
+		else
+			ok=false;
+		}
+	else if(is(c,"preset"))
+		{
+		int newPreset=state.preset;
+		if(tokens.size()==1||is(tokens[1],"toggle"))
+			newPreset=1-state.preset;
+		else if(is(tokens[1],"upper"))
+			newPreset=0;
+		else if(is(tokens[1],"surface"))
+			newPreset=1;
+		else
+			ok=false;
+		if(ok&&newPreset!=state.preset)
+			{
+			/* Dip to dark, switch, and come back: */
+			pendingAction=1;
+			pendingPreset=newPreset;
+			brightness.target=0.0f;
+			}
+		}
+	else if(is(c,"coriolis"))
+		ok=setSwitch(state.dynamics.coriolis,tokens);
+	else if(is(c,"hemisphere"))
+		state.dynamics.latitude=-state.dynamics.latitude;
+	else if(is(c,"latitude")&&tokens.size()==2)
+		{
+		/* Stepping a value switches it on; latitude is one signed value that steps straight through the equator: */
+		if(is(tokens[1],"up"))
+			state.dynamics.latitude+=5.0;
+		else if(is(tokens[1],"down"))
+			state.dynamics.latitude-=5.0;
+		else
+			state.dynamics.latitude=atof(tokens[1].c_str());
+		state.dynamics.latitude=clampValue(state.dynamics.latitude,-90.0,90.0);
+		state.dynamics.coriolis=true;
+		}
+	else if(is(c,"friction"))
+		ok=setSwitch(state.dynamics.friction,tokens);
+	else if(is(c,"frictionAngle")&&tokens.size()==2)
+		{
+		if(is(tokens[1],"up"))
+			state.dynamics.frictionAngle+=5.0;
+		else if(is(tokens[1],"down"))
+			state.dynamics.frictionAngle-=5.0;
+		else
+			state.dynamics.frictionAngle=atof(tokens[1].c_str());
+		state.dynamics.frictionAngle=clampValue(state.dynamics.frictionAngle,0.0,85.0);
+		state.dynamics.friction=true;
+		}
+	else if(is(c,"fill"))
+		ok=setSwitch(state.fill,tokens);
+	else if(is(c,"contours"))
+		ok=setSwitch(state.contours,tokens);
+	else if(is(c,"barbs"))
+		ok=setSwitch(state.barbs,tokens);
+	else if(is(c,"markers"))
+		ok=setSwitch(state.markers,tokens);
+	else if(is(c,"vorticity"))
+		{
+		/* Vorticity and convergence share one overlay, so switching one on switches the other off: */
+		ok=setSwitch(state.vorticity,tokens);
+		if(state.vorticity)
+			state.convergence=false;
+		}
+	else if(is(c,"convergence"))
+		{
+		ok=setSwitch(state.convergence,tokens);
+		if(state.convergence)
+			state.vorticity=false;
+		}
+	else if(is(c,"frameTime"))
+		ok=setSwitch(state.showFrameTime,tokens);
+	else if(is(c,"metContourInterval")&&tokens.size()==2)
+		{
+		Preset& preset=state.presets[state.preset];
+		if(is(tokens[1],"next"))
+			{
+			/* Step through half, one, and two times the preset's default interval: */
+			double base=defaults.presets[state.preset].contourInterval;
+			double ratio=preset.contourInterval/base;
+			preset.contourInterval=base*(ratio<0.75?1.0:(ratio<1.5?2.0:0.5));
+			}
+		else if(atof(tokens[1].c_str())>0.0)
+			preset.contourInterval=atof(tokens[1].c_str());
+		else
+			ok=false;
+		if(ok)
+			pushProcessSettings();
+		}
+	else if(is(c,"metColormap")&&tokens.size()==2)
+		{
+		/* Color map changes are limited to one a second and never interrupt a running cross-fade: */
+		if(now-lastColormapChange>=1.0&&colormapFade.target==0.0f)
+			{
+			int newIndex=-1;
+			if(is(tokens[1],"next"))
+				newIndex=(state.colormap+1)%int(colormapNames.size());
+			else
+				for(size_t i=0;i<colormapNames.size();++i)
+					if(is(tokens[1],colormapNames[i].c_str()))
+						newIndex=int(i);
+			if(newIndex>=0&&newIndex!=state.colormap)
+				{
+				state.colormap=newIndex;
+				loadColorMap(colormapNames[size_t(newIndex)],fillMaps[1]);
+				++fillMapVersion;
+				colormapFade=Fade(0.0f);
+				colormapFade.target=1.0f;
+				lastColormapChange=now;
+				}
+			else if(newIndex<0)
+				ok=false;
+			}
+		}
+	else if(is(c,"smoothing")&&tokens.size()==3)
+		{
+		double s1=atof(tokens[1].c_str()),s2=atof(tokens[2].c_str());
+		if(s1>=0.0&&s2>=0.0)
+			{
+			state.sigma1=s1;
+			state.sigma2=s2<s1?s1:s2; // The overlay width is never smaller than the contour width
+			pushProcessSettings();
+			}
+		else
+			ok=false;
+		}
+	else if(is(c,"barbSpacing")&&tokens.size()==2&&atof(tokens[1].c_str())>0.0)
+		{
+		state.barbSpacing=atof(tokens[1].c_str());
+		barbSteps.clear();
+		}
+	else if(is(c,"fillRange")&&tokens.size()==3&&atof(tokens[2].c_str())>atof(tokens[1].c_str()))
+		{
+		state.fillRange[state.preset][0]=atof(tokens[1].c_str());
+		state.fillRange[state.preset][1]=atof(tokens[2].c_str());
+		}
+	else if(is(c,"reset"))
+		{
+		/* Return every value to the loaded defaults, keeping the current mode and preset: */
+		bool active=state.active;
+		int preset=state.preset;
+		int oldColormap=state.colormap;
+		state=defaults;
+		state.active=active;
+		state.preset=preset;
+		state.dynamics.friction=preset==1;
+		if(state.colormap!=oldColormap)
+			{
+			loadColorMap(colormapNames[size_t(state.colormap)],fillMaps[1]);
+			++fillMapVersion;
+			colormapFade=Fade(0.0f);
+			colormapFade.target=1.0f;
+			lastColormapChange=now;
+			}
+		barbSteps.clear();
+		pushProcessSettings();
+		}
+	else if(is(c,"screenshot")&&tokens.size()==2)
+		{
+		Vrui::getWindow(0)->requestScreenshot(tokens[1].c_str());
+		}
+	else if(is(c,"status"))
+		{
+		/* Force the status file to be rewritten: */
+		}
+	else
+		return false;
+	
+	if(!ok)
+		std::cerr<<"MetMode: Malformed "<<c<<" command"<<std::endl;
+	updateTargets();
+	changed();
+	Vrui::requestUpdate();
+	return true;
+	}
+
+void MetMode::drawBarb(const MetMode::BarbInstance& barb,bool feathersLeft) const
+	{
+	if(barb.step<=0)
+		{
+		/* Calm: a circle around the station point: */
+		glBegin(GL_LINE_LOOP);
+		float radius=barbLength*0.12f;
+		for(int i=0;i<16;++i)
+			{
+			float angle=float(i)*float(2.0*pi/16.0);
+			glVertex3f(barb.x+cosf(angle)*radius,barb.y+sinf(angle)*radius,barb.z);
+			}
+		glEnd();
+		return;
+		}
+	
+	/* The shaft runs from the station point into the wind: */
+	float ux=-barb.dx,uy=-barb.dy; // Unit vector pointing upwind
+	float sx=feathersLeft?-barb.dy:barb.dy; // Unit vector toward the side the feathers are on
+	float sy=feathersLeft?barb.dx:-barb.dx;
+	float endX=barb.x+ux*barbLength,endY=barb.y+uy*barbLength;
+	float full=barbLength*0.4f; // Length of a full feather
+	float gap=barbLength*0.13f; // Distance between feathers along the shaft
+	float fx=sx*0.94f+ux*0.34f,fy=sy*0.94f+uy*0.34f; // Feathers lean back toward the end of the shaft
+	
+	int flags=barb.step/10;
+	int rest=barb.step-flags*10;
+	int fulls=rest/2;
+	int half=rest-fulls*2;
+	
+	glBegin(GL_LINES);
+	glVertex3f(barb.x,barb.y,barb.z);
+	glVertex3f(endX,endY,barb.z);
+	float pos=0.0f; // Distance of the next feather from the end of the shaft
+	if(flags==0&&fulls==0)
+		pos=gap; // A lone half feather sits in from the end, so it cannot be read as a full one
+	glEnd();
+	
+	/* Flags: */
+	if(flags>0)
+		{
+		glBegin(GL_TRIANGLES);
+		for(int i=0;i<flags;++i)
+			{
+			float ax=endX-ux*pos,ay=endY-uy*pos;
+			float bx=endX-ux*(pos+gap*1.2f),by=endY-uy*(pos+gap*1.2f);
+			glVertex3f(ax,ay,barb.z);
+			glVertex3f(ax+fx*full,ay+fy*full,barb.z);
+			glVertex3f(bx,by,barb.z);
+			pos+=gap*1.35f;
+			}
+		glEnd();
+		pos+=gap*0.3f;
+		}
+	
+	glBegin(GL_LINES);
+	for(int i=0;i<fulls;++i)
+		{
+		float ax=endX-ux*pos,ay=endY-uy*pos;
+		glVertex3f(ax,ay,barb.z);
+		glVertex3f(ax+fx*full,ay+fy*full,barb.z);
+		pos+=gap;
+		}
+	if(half>0)
+		{
+		float ax=endX-ux*pos,ay=endY-uy*pos;
+		glVertex3f(ax,ay,barb.z);
+		glVertex3f(ax+fx*full*0.5f,ay+fy*full*0.5f,barb.z);
+		}
+	glEnd();
+	}
+
+void MetMode::render(const PTransform& projectionModelview,GLContextData& contextData,TextureTracker& textureTracker) const
+	{
+	DataItem* dataItem=contextData.retrieveDataItem<DataItem>(this);
+	const Preset& preset=haveResult?results.getLockedValue().preset:state.presets[state.preset];
+	
+	/*********************************************************************
+	First pass: the sand surface, colored by the surface shader
+	*********************************************************************/
+	
+	dataItem->surfaceShader.use();
+	textureTracker.reset();
+	
+	/* Bind the current depth image and upload the transformations: */
+	dataItem->surfaceShader.uploadUniform(depthImageRenderer->bindDepthTexture(contextData,textureTracker));
+	PTransform pmvdp=projectionModelview;
+	pmvdp*=depthImageRenderer->getDepthProjection();
+	dataItem->surfaceShader.uploadUniform(pmvdp);
+	dataItem->surfaceShader.uploadUniform(boxDepthProjection);
+	
+	/* Bind the field texture, uploading new fields if there are any: */
+	dataItem->surfaceShader.uploadUniform(textureTracker.bindTexture(GL_TEXTURE_2D,dataItem->fieldTexture));
+	if(haveResult&&dataItem->fieldVersion!=fieldVersion)
+		{
+		const Fields& fields=results.getLockedValue().fields;
+		std::vector<GLfloat> texels(size_t(gridSize[0])*size_t(gridSize[1])*2);
+		for(size_t i=0;i<fields.value.values.size();++i)
+			{
+			texels[i*2]=GLfloat(double(fields.value.values[i])-preset.refValue);
+			texels[i*2+1]=fields.laplacian.values[i];
+			}
+		glTexSubImage2D(GL_TEXTURE_2D,0,0,0,gridSize[0],gridSize[1],GL_LUMINANCE_ALPHA,GL_FLOAT,&texels[0]);
+		dataItem->fieldVersion=fieldVersion;
+		}
+	
+	/* Bind the color maps: */
+	dataItem->surfaceShader.uploadUniform(textureTracker.bindTexture(GL_TEXTURE_2D,dataItem->fillMapTexture));
+	if(dataItem->fillMapVersion!=fillMapVersion)
+		{
+		glTexSubImage2D(GL_TEXTURE_2D,0,0,0,256,1,GL_RGB,GL_FLOAT,&fillMaps[0][0]);
+		glTexSubImage2D(GL_TEXTURE_2D,0,0,1,256,1,GL_RGB,GL_FLOAT,&fillMaps[1][0]);
+		dataItem->fillMapVersion=fillMapVersion;
+		}
+	dataItem->surfaceShader.uploadUniform(textureTracker.bindTexture(GL_TEXTURE_2D,dataItem->overlayMapTexture));
+	
+	/* Upload the display settings: */
+	dataItem->surfaceShader.uploadUniform(GLfloat(gridSize[0]),GLfloat(gridSize[1]));
+	const double* range=state.fillRange[state.preset];
+	dataItem->surfaceShader.uploadUniform(GLfloat(range[0]-preset.refValue),GLfloat(1.0/(range[1]-range[0])),haveResult?fillOpacity.current:0.0f,colormapFade.current);
+	double overlayFactor=state.convergence?calcConvergence(1.0,preset,state.dynamics):calcVorticity(1.0,preset,state.dynamics);
+	dataItem->surfaceShader.uploadUniform(GLfloat(overlayFactor*1.0e5),GLfloat(1.0/overlayMax),haveResult?overlayOpacity.current:0.0f,GLfloat(borderWidth/mapWidth));
+	dataItem->surfaceShader.uploadUniform(GLfloat(1.0/preset.contourInterval),haveResult?contourOpacity.current:0.0f,contourWidth*0.5f,baseContourWidth*0.5f);
+	dataItem->surfaceShader.uploadUniform(1.0f,1.0f,1.0f,brightness.current);
+	dataItem->surfaceShader.uploadUniform(glIsEnabled(GL_FRAMEBUFFER_SRGB)?1.0f:0.0f);
+	
+	depthImageRenderer->renderSurfaceTemplate(contextData);
+	Shader::unuse();
+	
+	/*********************************************************************
+	Second pass: wind barbs, highs and lows, and text, drawn as plain
+	lines and letters in box space at the height of the sand
+	*********************************************************************/
+	
+	glPushAttrib(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_ENABLE_BIT|GL_LINE_BIT|GL_POLYGON_BIT|GL_TEXTURE_BIT);
+	glDisable(GL_LIGHTING);
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_CULL_FACE);
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+	glEnable(GL_LINE_SMOOTH);
+	
+	/* Draw in box space: */
+	PTransform boxToClip=projectionModelview;
+	boxToClip*=Geometry::invert(boxTransform);
+	GLdouble matrix[16];
+	for(int j=0;j<4;++j)
+		for(int i=0;i<4;++i)
+			matrix[j*4+i]=boxToClip.getMatrix()(i,j);
+	glMatrixMode(GL_PROJECTION);
+	glPushMatrix();
+	glLoadMatrixd(matrix);
+	glMatrixMode(GL_MODELVIEW);
+	glPushMatrix();
+	glLoadIdentity();
+	
+	if(haveResult&&barbOpacity.current>0.0f)
+		{
+		/* Feathers point toward lower values: to the left of the wind in the northern hemisphere, to the right in the southern: */
+		bool feathersLeft=state.dynamics.latitude>=0.0;
+		
+		/* Draw every barb twice, a wide light line under a narrow dark one, so it reads on any color: */
+		for(int pass=0;pass<2;++pass)
+			{
+			glLineWidth(pass==0?barbLineWidth+2.5f:barbLineWidth);
+			GLfloat shade=pass==0?1.0f:0.0f;
+			glColor4f(shade,shade,shade,barbOpacity.current*brightness.current*(pass==0?0.7f:1.0f));
+			for(std::vector<BarbInstance>::const_iterator bIt=barbInstances.begin();bIt!=barbInstances.end();++bIt)
+				drawBarb(*bIt,feathersLeft);
+			}
+		}
+	
+	/* Text is drawn light on a dark patch, since sand is a poor background: */
+	glActiveTextureARB(GL_TEXTURE0_ARB);
+	font->setHAlignment(GLFont::Center);
+	font->setVAlignment(GLFont::VCenter);
+	if(haveResult&&markerOpacity.current>0.0f)
+		{
+		const Result& result=results.getLockedValue();
+		font->setTextHeight(markerHeight);
+		for(std::vector<Extremum>::const_iterator eIt=result.extrema.begin();eIt!=result.extrema.end();++eIt)
+			{
+			GLfloat alpha=markerOpacity.current*brightness.current;
+			font->setBackgroundColor(GLFont::Color(0.0f,0.0f,0.0f,0.75f*alpha));
+			font->setForegroundColor(eIt->high?GLFont::Color(0.55f,0.75f,1.0f,alpha):GLFont::Color(1.0f,0.6f,0.5f,alpha));
+			GLFont::Vector position;
+			position[0]=GLfloat((double(eIt->x)+0.5)/double(gridSize[0])*boxSize[0]-boxSize[0]*0.5);
+			position[1]=GLfloat((double(eIt->y)+0.5)/double(gridSize[1])*boxSize[1]-boxSize[1]*0.5);
+			position[2]=GLfloat((double(eIt->value)-result.preset.refValue)/result.preset.scalePerCm);
+			font->drawString(position,eIt->high?"H":"L");
+			}
+		}
+	
+	if(state.showFrameTime)
+		{
+		char text[64];
+		snprintf(text,sizeof(text),"%.1f ms",lastFrameTime*1000.0);
+		font->setTextHeight(textHeight);
+		font->setHAlignment(GLFont::Left);
+		font->setVAlignment(GLFont::Bottom);
+		font->setBackgroundColor(GLFont::Color(0.0f,0.0f,0.0f,0.75f*brightness.current));
+		font->setForegroundColor(GLFont::Color(1.0f,1.0f,1.0f,brightness.current));
+		GLFont::Vector position;
+		position[0]=GLfloat(-boxSize[0]*0.5+1.0);
+		position[1]=GLfloat(-boxSize[1]*0.5+1.0);
+		position[2]=0.0f;
+		font->drawString(position,text);
+		}
+	
+	glMatrixMode(GL_PROJECTION);
+	glPopMatrix();
+	glMatrixMode(GL_MODELVIEW);
+	glPopMatrix();
+	glPopAttrib();
+	}
+
+}

@@ -1,0 +1,228 @@
+/***********************************************************************
+MetMode - The sandbox's meteorology mode. Treats the sand surface as a
+pressure or height field and draws smoothed contours, color fill, wind
+barbs, highs and lows, and vorticity or convergence. Fields are computed
+on a background CPU thread at low resolution and drawn by a short GPU
+shader.
+Copyright (c) 2026 Met Sandbox contributors
+
+This file is part of the Met Sandbox, a fork of the Augmented Reality
+Sandbox (SARndbox) by Oliver Kreylos.
+
+The Met Sandbox is free software; you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by the
+Free Software Foundation; either version 2 of the License, or (at your
+option) any later version.
+
+The Met Sandbox is distributed in the hope that it will be useful, but
+WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
+General Public License for more details.
+
+You should have received a copy of the GNU General Public License along
+with the Met Sandbox; if not, write to the Free Software Foundation,
+Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
+***********************************************************************/
+
+#ifndef MET_METMODE_INCLUDED
+#define MET_METMODE_INCLUDED
+
+#include <string>
+#include <vector>
+#include <Misc/ConfigurationFile.h>
+#include <Threads/Thread.h>
+#include <Threads/MutexCond.h>
+#include <Threads/TripleBuffer.h>
+#include <Geometry/OrthonormalTransformation.h>
+#include <GL/gl.h>
+#include <GL/GLObject.h>
+#include <Kinect/FrameBuffer.h>
+
+#include "../Types.h"
+#include "../Shader.h"
+#include "MetFields.h"
+
+/* Forward declarations: */
+class GLFont;
+class TextureTracker;
+class DepthImageRenderer;
+
+namespace Met {
+
+class MetMode:public GLObject
+	{
+	/* Embedded classes: */
+	public:
+	typedef Geometry::OrthonormalTransformation<Scalar,3> ONTransform;
+	
+	struct State // Everything the keypad, the control panel, or a script can change
+		{
+		/* Elements: */
+		public:
+		bool active; // Meteorology mode is shown instead of topography mode
+		int preset; // Index of the current preset: 0 upper air, 1 surface
+		Preset presets[2];
+		double fillRange[2][2]; // Field values at the two ends of the fill color map, for each preset
+		Dynamics dynamics;
+		bool fill,contours,barbs,markers,vorticity,convergence,showFrameTime;
+		int colormap; // Index of the current fill color map
+		double sigma1,sigma2; // Smoothing widths in km of map distance
+		double barbSpacing; // Distance between wind barbs in km of map distance
+		};
+	
+	private:
+	struct Result // Everything derived from one sand surface by the background thread
+		{
+		/* Elements: */
+		public:
+		Fields fields;
+		Preset preset; // The preset the fields were calculated for
+		std::vector<Extremum> extrema;
+		};
+	
+	struct BarbInstance // A wind barb ready to draw
+		{
+		/* Elements: */
+		public:
+		float x,y,z; // Position in box space in cm
+		float dx,dy; // Unit vector pointing downwind
+		int step; // Displayed speed in 5 kt steps
+		};
+	
+	struct Fade // A value that moves toward its target at a fixed rate, so nothing on the sand changes abruptly
+		{
+		/* Elements: */
+		public:
+		float current,target;
+		
+		/* Constructors and destructors: */
+		Fade(float initial =0.0f)
+			:current(initial),target(initial)
+			{
+			}
+		
+		/* Methods: */
+		bool update(float step) // Moves toward the target; returns true while still moving
+			{
+			if(current<target)
+				current=current+step<target?current+step:target;
+			else if(current>target)
+				current=current-step>target?current-step:target;
+			return current!=target;
+			}
+		};
+	
+	struct DataItem:public GLObject::DataItem
+		{
+		/* Elements: */
+		public:
+		Shader surfaceShader;
+		GLuint fieldTexture;
+		unsigned int fieldVersion;
+		GLuint fillMapTexture;
+		unsigned int fillMapVersion;
+		GLuint overlayMapTexture;
+		
+		/* Constructors and destructors: */
+		DataItem(void);
+		virtual ~DataItem(void);
+		};
+	
+	typedef std::vector<GLfloat> ColorMap; // 256 RGB triples
+	
+	/* Elements: */
+	const DepthImageRenderer* depthImageRenderer;
+	ONTransform boxTransform; // Transformation from camera space to box space (x along the long side, z up from the base plane, origin at the box center)
+	double boxSize[2]; // Inside width and height of the box in cm
+	int gridSize[2]; // Size of the field grid
+	double mapWidth; // Map distance in km represented by the box's long side
+	double boxFromDepth[16]; // Row-major matrix from depth image space to box space
+	PTransform boxDepthProjection; // The same, scaled so the box covers [0,1]^2, for the shader
+	
+	State state,defaults;
+	unsigned int stateVersion,writtenStateVersion;
+	std::string statusFileName;
+	
+	/* Color maps: */
+	std::string colormapDir;
+	std::vector<std::string> colormapNames;
+	ColorMap fillMaps[2]; // The current fill color map and the one being faded in
+	ColorMap overlayMap;
+	unsigned int fillMapVersion;
+	double lastColormapChange; // Application time of the last color map change, to limit how fast they can follow each other
+	
+	/* Display settings that are not part of the state: */
+	double overlayMax; // Vorticity or convergence, in 1e-5/s, at the ends of the overlay color map
+	double borderWidth; // Width of the masked band along the box walls in km of map distance
+	float contourWidth,baseContourWidth; // Line widths in pixels
+	float barbLength,barbLineWidth; // Barb shaft length in cm and line width in pixels
+	float markerHeight,textHeight; // Height of the H and L letters and of other text, in cm
+	int extremaRadius; // Search radius for highs and lows in grid cells
+	double markerProminence; // Amount, in contour intervals, by which a high or low must stand out
+	double fadeTime; // Duration of a cross-fade in seconds
+	
+	/* Background processing: */
+	Threads::MutexCond inputCond;
+	Kinect::FrameBuffer inputFrame; // The most recent filtered depth frame
+	unsigned int inputVersion; // Incremented for every new frame or change in processing settings
+	unsigned int inputFrameVersion; // Incremented for every new frame
+	Preset processPreset; // Processing settings, protected by inputCond
+	double processSigma1,processSigma2;
+	volatile bool keepRunning;
+	Threads::Thread processingThread;
+	Threads::TripleBuffer<Result> results;
+	bool haveResult;
+	unsigned int fieldVersion; // Incremented when a new result is locked
+	
+	/* Transient display state: */
+	std::vector<BarbInstance> barbInstances;
+	std::vector<int> barbSteps; // Previously displayed step of each barb, for hysteresis
+	double lastBarbUpdate;
+	bool barbsDirty;
+	Fade brightness,fillOpacity,overlayOpacity,contourOpacity,barbOpacity,markerOpacity,colormapFade;
+	int pendingAction; // Change to apply once the surface has faded to dark: 0 none, 1 switch preset, 2 leave meteorology mode
+	int pendingPreset;
+	double lastFrameTime;
+	GLFont* font;
+	
+	/* Private methods: */
+	void* processingThreadMethod(void);
+	void pushProcessSettings(void); // Hands the current processing settings to the background thread
+	void loadColorMap(const std::string& name,ColorMap& colorMap) const;
+	void updateTargets(void); // Sets the fade targets from the current state
+	void updateBarbs(void);
+	void changed(void) // Notes a change of state
+		{
+		++stateVersion;
+		barbsDirty=true;
+		}
+	void writeStatus(void);
+	void drawBarb(const BarbInstance& barb,bool feathersLeft) const;
+	
+	/* Constructors and destructors: */
+	public:
+	MetMode(const Misc::ConfigurationFileSection& cfg,const std::string& configDir,const DepthImageRenderer* sDepthImageRenderer,const ONTransform& sBoxTransform,const Point basePlaneCorners[4]);
+	virtual ~MetMode(void);
+	
+	/* Methods from class GLObject: */
+	virtual void initContext(GLContextData& contextData) const;
+	
+	/* New methods: */
+	void receiveFilteredFrame(const Kinect::FrameBuffer& frame); // Receives a filtered depth frame; can be called from any thread
+	void frame(void); // Called once per Vrui frame
+	bool command(const std::vector<std::string>& tokens); // Executes a text command; returns false if the command is not one of this object's
+	bool isActive(void) const // Returns true if meteorology mode is to be drawn instead of topography mode
+		{
+		return state.active;
+		}
+	void setActive(bool newActive);
+	const State& getState(void) const
+		{
+		return state;
+		}
+	void render(const PTransform& projectionModelview,GLContextData& contextData,TextureTracker& textureTracker) const; // Draws the sand surface and everything on it
+	};
+
+}
+
+#endif

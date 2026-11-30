@@ -104,6 +104,8 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
 #include "WaterRenderer.h"
 #include "PropertyGridCreator.h"
 #include "HandExtractor.h"
+#include "Met/MetMode.h"
+#include "Met/SyntheticFrameSource.h"
 #include "RemoteServer.h"
 #include "GlobalWaterTool.h"
 #include "LocalWaterTool.h"
@@ -244,6 +246,10 @@ void Sandbox::receiveFilteredFrame(const Kinect::FrameBuffer& frameBuffer)
 	{
 	/* Put the new frame into the frame input buffer: */
 	filteredFrames.postNewValue(frameBuffer);
+	
+	/* Met Sandbox: hand the frame to the meteorology mode as well: */
+	if(metMode!=0)
+		metMode->receiveFilteredFrame(frameBuffer);
 	
 	/* Wake up the foreground thread: */
 	Vrui::requestUpdate();
@@ -739,7 +745,8 @@ Sandbox::Sandbox(int& argc,char**& argv)
 	 gridPropertyFileHelper(Vrui::getWidgetManager(),"GridProperty.tiff",".tif;.tiff"),
 	 waterControlDialog(0),
 	 snowLineSlider(0),waterSpeedSlider(0),waterMaxStepsSlider(0),frameRateTextField(0),waterAttenuationSlider(0),
-	 controlPipeFd(-1)
+	 controlPipeFd(-1),
+	 metMode(0),syntheticSource(0)
 	{
 	/* Read the sandbox's default configuration parameters: */
 	std::string sandboxConfigFileName=CONFIG_CONFIGDIR;
@@ -779,6 +786,9 @@ Sandbox::Sandbox(int& argc,char**& argv)
 	/* Process command line parameters: */
 	bool printHelp=false;
 	const char* frameFilePrefix=0;
+	const char* syntheticField=0; // Met Sandbox
+	bool startInMetMode=false; // Met Sandbox
+	bool sandboxLayoutGiven=false; // Met Sandbox
 	const char* kinectServerName=0;
 	bool useRemoteServer=false;
 	int remoteServerPortId=26000;
@@ -826,6 +836,7 @@ Sandbox::Sandbox(int& argc,char**& argv)
 				{
 				++i;
 				sandboxLayoutFileName=argv[i];
+				sandboxLayoutGiven=true; // Met Sandbox
 				}
 			else if(strcasecmp(argv[i]+1,"er")==0)
 				{
@@ -997,6 +1008,13 @@ Sandbox::Sandbox(int& argc,char**& argv)
 				++i;
 				controlPipeName=argv[i];
 				}
+			else if(strcasecmp(argv[i]+1,"met")==0) // Met Sandbox
+				startInMetMode=true;
+			else if(strcasecmp(argv[i]+1,"synth")==0) // Met Sandbox
+				{
+				++i;
+				syntheticField=argv[i];
+				}
 			else
 				std::cerr<<"Ignoring unrecognized command line switch "<<argv[i]<<std::endl;
 			}
@@ -1006,7 +1024,17 @@ Sandbox::Sandbox(int& argc,char**& argv)
 	if(printHelp)
 		printUsage();
 	
-	if(frameFilePrefix!=0)
+	if(syntheticField!=0)
+		{
+		/* Met Sandbox: use a synthetic camera looking at an analytic sand surface, with its matching box layout unless one was given: */
+		camera=syntheticSource=new Met::SyntheticFrameSource(syntheticField);
+		if(!sandboxLayoutGiven)
+			{
+			sandboxLayoutFileName=CONFIG_CONFIGDIR;
+			sandboxLayoutFileName.append("/Met/SyntheticBoxLayout.txt");
+			}
+		}
+	else if(frameFilePrefix!=0)
 		{
 		/* Open the selected pre-recorded 3D video files: */
 		std::string colorFileName=frameFilePrefix;
@@ -1161,6 +1189,11 @@ Sandbox::Sandbox(int& argc,char**& argv)
 		boxSize=Math::max(boxSize,Geometry::dist(center,basePlaneCorners[i]));
 	}
 	
+	/* Met Sandbox: create the meteorology mode: */
+	metMode=new Met::MetMode(sandboxConfigFile.getSection("/SARndbox/Met"),CONFIG_CONFIGDIR,depthImageRenderer,boxTransform,basePlaneCorners);
+	if(startInMetMode)
+		metMode->setActive(true);
+	
 	/* Calculate a bounding box around all potential surfaces: */
 	bbox=Box::empty;
 	for(int i=0;i<4;++i)
@@ -1298,6 +1331,7 @@ Sandbox::~Sandbox(void)
 	delete frameFilter;
 	
 	/* Delete helper objects: */
+	delete metMode; // Met Sandbox
 	delete handExtractor;
 	delete propertyGridCreator;
 	delete waterTable;
@@ -1417,10 +1451,14 @@ void Sandbox::frame(void)
 		ssize_t readResult=read(controlPipeFd,commandBuffer,sizeof(commandBuffer)-1);
 		if(readResult>0)
 			{
-			commandBuffer[readResult]='\0';
+			/* Met Sandbox: keep an incomplete last line for the next read, so a command split across two reads is not mis-parsed: */
+			controlPipeBuffer.append(commandBuffer,size_t(readResult));
+			std::string::size_type lastNewline=controlPipeBuffer.rfind('\n');
+			std::string completeLines=lastNewline==std::string::npos?std::string():controlPipeBuffer.substr(0,lastNewline+1);
+			controlPipeBuffer.erase(0,completeLines.length());
 			
 			/* Extract commands line-by-line: */
-			const char* cPtr=commandBuffer;
+			const char* cPtr=completeLines.c_str();
 			while(*cPtr!='\0')
 				{
 				/* Split the current line into tokens and skip empty lines: */
@@ -1706,11 +1744,15 @@ void Sandbox::frame(void)
 					else
 						std::cerr<<"Wrong number of arguments for dippingBedThickness control pipe command"<<std::endl;
 					}
-				else
+				else if(!metCommand(tokens)) // Met Sandbox
 					std::cerr<<"Unrecognized control pipe command "<<tokens[0]<<std::endl;
 				}
 			}
 		}
+	
+	/* Met Sandbox: let the meteorology mode advance its state: */
+	if(metMode!=0)
+		metMode->frame();
 	
 	if(frameRateTextField!=0&&Vrui::getWidgetManager()->isVisible(waterControlDialog))
 		{
@@ -1720,6 +1762,30 @@ void Sandbox::frame(void)
 	
 	if(pauseUpdates)
 		Vrui::scheduleUpdate(Vrui::getApplicationTime()+1.0/30.0);
+	}
+
+bool Sandbox::metCommand(const std::vector<std::string>& tokens)
+	{
+	if(isToken(tokens[0],"synth"))
+		{
+		/* Replace the synthetic sand surface: */
+		if(syntheticSource!=0&&tokens.size()==2)
+			{
+			try
+				{
+				syntheticSource->setField(tokens[1]);
+				}
+			catch(const std::runtime_error& err)
+				{
+				std::cerr<<"Ignoring synth control pipe command due to exception "<<err.what()<<std::endl;
+				}
+			}
+		else
+			std::cerr<<"synth control pipe command needs a synthetic camera (-synth) and one argument"<<std::endl;
+		return true;
+		}
+	
+	return metMode!=0&&metMode->command(tokens);
 	}
 
 void Sandbox::display(GLContextData& contextData) const
@@ -2002,11 +2068,21 @@ void Sandbox::display(GLContextData& contextData) const
 		else
 		#endif
 			{
-			/* Render the surface in a single pass: */
-			rs.surfaceRenderer->renderSinglePass(ds.viewport,projection,ds.modelviewNavigational,contextData,textureTracker);
+			if(metMode!=0&&metMode->isActive())
+				{
+				/* Met Sandbox: draw the meteorology mode instead of the topography: */
+				PTransform projectionModelview=projection;
+				projectionModelview*=ds.modelviewNavigational;
+				metMode->render(projectionModelview,contextData,textureTracker);
+				}
+			else
+				{
+				/* Render the surface in a single pass: */
+				rs.surfaceRenderer->renderSinglePass(ds.viewport,projection,ds.modelviewNavigational,contextData,textureTracker);
+				}
 			}
 		
-		if(rs.waterRenderer!=0)
+		if(rs.waterRenderer!=0&&!(metMode!=0&&metMode->isActive()))
 			{
 			/* Draw the water surface: */
 			glMaterialAmbientAndDiffuse(GLMaterialEnums::FRONT,GLColor<GLfloat,4>(0.0f,0.5f,0.8f));

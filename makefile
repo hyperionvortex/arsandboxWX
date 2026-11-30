@@ -196,11 +196,13 @@ SARNDBOX_SOURCES = FrameFilter.cpp \
                    DEM.cpp \
                    DEMTool.cpp \
                    BathymetrySaverTool.cpp \
+                   Met/MetFields.cpp \
+                   Met/MetMode.cpp \
                    Sandbox.cpp
 
 $(SARNDBOX_SOURCES:%.cpp=$(OBJDIR)/%.o): | $(DEPDIR)/config
 
-$(EXEDIR)/SARndbox: PACKAGES += MYKINECT MYVIDEO MYGLMOTIF MYIMAGES MYGLSUPPORT MYGLWRAPPERS MYIO TIFF
+$(EXEDIR)/SARndbox: PACKAGES += MYKINECT MYVIDEO MYGLMOTIF MYIMAGES MYGLSUPPORT MYGLWRAPPERS MYIO MYREALTIME TIFF
 $(EXEDIR)/SARndbox: $(SARNDBOX_SOURCES:%.cpp=$(OBJDIR)/%.o)
 .PHONY: SARndbox
 SARndbox: $(EXEDIR)/SARndbox
