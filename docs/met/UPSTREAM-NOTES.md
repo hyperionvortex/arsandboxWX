@@ -56,3 +56,14 @@ the stock reader accepts.
 `Sandbox::frame` reads up to 1023 bytes and parses them as whole lines,
 so a command split across two reads is mis-parsed. The fork keeps the
 incomplete last line for the next read.
+
+## Topography colors look paler than the color map file (not investigated)
+
+On this machine Vrui's windows have sRGB output enabled
+(`GL_FRAMEBUFFER_SRGB`), and stock SARndbox's elevation colors come out
+lighter than the values in `etc/HeightColorMap.cpt`: the map's
+`0 97 71` green is displayed as about `61 174 155`. That is what an
+sRGB frame buffer does to colors that are already sRGB-encoded. Whether
+this is intended, or new with recent Vrui versions, has not been
+checked. The meteorology shader converts its own colors so they match
+their files; the stock topography path is left as it is.
