@@ -184,12 +184,14 @@ every option; `--preset surface` makes a sea-level pressure target and
   that fits the page: 1/5 for a 100 cm by 75 cm box on letter paper,
   stated on the map with a 500 km scale bar. Print at 100%, not "fit to
   page".
-- **Tested with real data once:** the 500 hPa height analysis for
-  28 November 2026 12Z, fetched from the AWS archive (about 1 MB for the
-  one field). The value at the box center matched the file's own value
-  at that point to 0.2 m. Sea-level pressure from a real file has not
-  been tried; the regridding itself is also tested with a synthetic
-  latitude-longitude file.
+- **Tested with real data once each:** the 500 hPa height and sea-level
+  pressure analyses for 28 November 2026 12Z, fetched from the AWS
+  archive (about 1 MB per field). The values at the box center matched
+  the files' own values at that point to 0.2 m and 0.02 hPa. The
+  regridding is also tested with a synthetic latitude-longitude file.
+- **Answer key vorticity** uses the sandbox's default friction for the
+  preset: off for upper air, a 30 degree cross-contour angle for
+  surface. `--friction-angle` changes it.
 
 **Running a round:** load the target from the control panel's Challenge
 section (or `challenge load`), press Start, let students build, then
@@ -215,9 +217,11 @@ holds the last steady value wherever hands are in the way.
 synthetic surface from the command line, with no sandbox running.
 
 The target file format is documented in `Met/Challenge.h`.
-`etc/Met/Targets` holds two ready-made examples: `example-low-and-high`
-(idealized) and `example-gfs-2026-11-28` (a real 500 hPa analysis over
-central North America; GFS data are in the public domain).
+`etc/Met/Targets` holds three ready-made examples: `example-low-and-high`
+(idealized), and `example-gfs-2026-11-28` and
+`example-gfs-slp-2026-11-28` (the real 500 hPa and sea-level pressure
+analyses over central North America for one time; GFS data are in the
+public domain).
 
 ## Colormaps
 

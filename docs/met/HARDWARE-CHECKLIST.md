@@ -85,9 +85,6 @@ item below needs a person. Photos of the sand are the most useful reply.
       side?
 - [ ] Does scoring with hands resting in the box give the same numbers
       as with hands out?
-- [ ] Make a sea-level pressure target from a real GFS file
-      (`--preset surface` with `--gfs` or `--gfs-time`). Only 500 hPa
-      height has been run against real data.
 
 ## M3: frame rate on the Z620 (needs the GTX 980)
 
