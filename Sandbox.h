@@ -22,6 +22,7 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
 #ifndef SANDBOX_INCLUDED
 #define SANDBOX_INCLUDED
 
+#include <IO/File.h>
 #include <string>
 #include <vector>
 #include <Threads/Mutex.h>
@@ -77,6 +78,9 @@ class HandExtractor;
 typedef Misc::FunctionCall<GLContextData&> AddWaterFunction;
 class RemoteServer;
 class WaterRenderer;
+namespace Kinect {
+class DepthFrameWriter;
+}
 namespace Met {
 class MetMode;
 class SyntheticFrameSource;
@@ -250,6 +254,11 @@ class Sandbox:public Vrui::Application,public GLObject
 	std::string controlPipeBuffer; // Met Sandbox: incomplete last line read from the control pipe
 	Met::MetMode* metMode; // Met Sandbox: the meteorology mode
 	Met::SyntheticFrameSource* syntheticSource; // Met Sandbox: the synthetic camera, if one is used
+	Threads::Mutex recordMutex; // Met Sandbox: protects the recording state
+	IO::FilePtr recordFile; // Met Sandbox: depth file being recorded
+	Kinect::DepthFrameWriter* recordWriter; // Met Sandbox: writer for the depth file being recorded; null if not recording
+	double recordFirstTimeStamp; // Met Sandbox: time stamp of the first recorded frame
+	unsigned int recordNumFrames; // Met Sandbox: number of frames recorded so far
 	
 	/* Private methods: */
 	void rawDepthFrameDispatcher(const Kinect::FrameBuffer& frameBuffer); // Callback receiving raw depth frames from the Kinect camera; forwards them to the frame filter and rain maker objects
@@ -271,6 +280,8 @@ class Sandbox:public Vrui::Application,public GLObject
 	void waterAbsorptionApplyCallback(Misc::CallbackData* cbData);
 	GLMotif::PopupMenu* createMainMenu(void);
 	GLMotif::PopupWindow* createWaterControlDialog(void);
+	void startRecording(const std::string& prefix); // Met Sandbox: starts recording raw depth frames to <prefix>.depth, with a <prefix>.color stub
+	void stopRecording(void); // Met Sandbox
 	bool metCommand(const std::vector<std::string>& tokens); // Met Sandbox: executes a control command that is not one of the stock ones; returns false if it is not recognized
 	
 	/* Constructors and destructors: */

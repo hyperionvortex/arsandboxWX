@@ -106,6 +106,9 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
 #include "HandExtractor.h"
 #include "Met/MetMode.h"
 #include "Met/SyntheticFrameSource.h"
+#include <Misc/Marshaller.h>
+#include <Geometry/GeometryMarshallers.h>
+#include <Kinect/DepthFrameWriter.h>
 #include "RemoteServer.h"
 #include "GlobalWaterTool.h"
 #include "LocalWaterTool.h"
@@ -238,6 +241,21 @@ void Sandbox::rawDepthFrameDispatcher(const Kinect::FrameBuffer& frameBuffer)
 	/* Pass the received frame to the frame filter and the hand extractor: */
 	if(frameFilter!=0&&!pauseUpdates)
 		frameFilter->receiveRawFrame(frameBuffer);
+	
+	/* Met Sandbox: write the raw frame to the recording, if there is one: */
+	if(recordWriter!=0)
+		{
+		Threads::Mutex::Lock recordLock(recordMutex);
+		if(recordWriter!=0)
+			{
+			if(recordNumFrames==0)
+				recordFirstTimeStamp=frameBuffer.timeStamp;
+			Kinect::FrameBuffer frame=frameBuffer;
+			frame.timeStamp-=recordFirstTimeStamp;
+			recordWriter->writeFrame(frame);
+			++recordNumFrames;
+			}
+		}
 	if(handExtractor!=0)
 		handExtractor->receiveRawFrame(frameBuffer);
 	}
@@ -746,7 +764,8 @@ Sandbox::Sandbox(int& argc,char**& argv)
 	 waterControlDialog(0),
 	 snowLineSlider(0),waterSpeedSlider(0),waterMaxStepsSlider(0),frameRateTextField(0),waterAttenuationSlider(0),
 	 controlPipeFd(-1),
-	 metMode(0),syntheticSource(0)
+	 metMode(0),syntheticSource(0),
+	 recordWriter(0),recordFirstTimeStamp(0.0),recordNumFrames(0)
 	{
 	/* Read the sandbox's default configuration parameters: */
 	std::string sandboxConfigFileName=CONFIG_CONFIGDIR;
@@ -1331,6 +1350,7 @@ Sandbox::~Sandbox(void)
 	delete frameFilter;
 	
 	/* Delete helper objects: */
+	stopRecording(); // Met Sandbox
 	delete metMode; // Met Sandbox
 	delete handExtractor;
 	delete propertyGridCreator;
@@ -1764,8 +1784,96 @@ void Sandbox::frame(void)
 		Vrui::scheduleUpdate(Vrui::getApplicationTime()+1.0/30.0);
 	}
 
+void Sandbox::startRecording(const std::string& prefix)
+	{
+	stopRecording();
+	
+	/*********************************************************************
+	Recordings hold raw depth frames in the Kinect package's file format,
+	so they replay through the frame filter with the stock -f option. The
+	color file is a stub with no frames: as of Vrui 14.1, color streams
+	written by Kinect::ColorFrameWriter cannot be read back on 64-bit
+	hosts, and the sandbox does not need color.
+	*********************************************************************/
+	
+	typedef Kinect::FrameSource::IntrinsicParameters IPs;
+	IPs ips=camera->getIntrinsicParameters();
+	
+	IO::FilePtr colorFile=IO::openFile((prefix+".color").c_str(),IO::File::WriteOnly);
+	colorFile->setEndianness(Misc::LittleEndian);
+	colorFile->write<Misc::UInt32>(2);
+	IPs::writeLensDistortion(ips.colorLensDistortion,*colorFile);
+	Misc::Marshaller<IPs::PTransform>::write(ips.colorProjection,*colorFile);
+	colorFile->write<Misc::UInt32>(Misc::UInt32(frameSize[0]));
+	colorFile->write<Misc::UInt32>(Misc::UInt32(frameSize[1]));
+	colorFile->write<Misc::UInt32>(0);
+	
+	IO::FilePtr depthFile=IO::openFile((prefix+".depth").c_str(),IO::File::WriteOnly);
+	depthFile->setEndianness(Misc::LittleEndian);
+	depthFile->write<Misc::UInt32>(6);
+	Kinect::FrameSource::DepthCorrection* dc=camera->getDepthCorrectionParameters();
+	if(dc!=0)
+		{
+		dc->write(*depthFile);
+		delete dc;
+		}
+	else
+		for(int i=0;i<3;++i)
+			depthFile->write<Misc::SInt32>(0);
+	depthFile->write<Misc::UInt8>(0);
+	IPs::writeLensDistortion(ips.depthLensDistortion,*depthFile);
+	Misc::Marshaller<IPs::PTransform>::write(ips.depthProjection,*depthFile);
+	Misc::Marshaller<Kinect::FrameSource::ExtrinsicParameters>::write(camera->getExtrinsicParameters(),*depthFile);
+	
+	Threads::Mutex::Lock recordLock(recordMutex);
+	recordFile=depthFile;
+	recordNumFrames=0;
+	recordWriter=new Kinect::DepthFrameWriter(*recordFile,frameSize);
+	}
+
+void Sandbox::stopRecording(void)
+	{
+	Threads::Mutex::Lock recordLock(recordMutex);
+	if(recordWriter!=0)
+		{
+		delete recordWriter;
+		recordWriter=0;
+		recordFile=0;
+		std::cout<<"Recorded "<<recordNumFrames<<" depth frames"<<std::endl;
+		}
+	}
+
 bool Sandbox::metCommand(const std::vector<std::string>& tokens)
 	{
+	if(isToken(tokens[0],"record"))
+		{
+		/* Start or stop recording raw depth frames: */
+		try
+			{
+			if(tokens.size()==2&&isToken(tokens[1],"stop"))
+				stopRecording();
+			else if(tokens.size()==2)
+				startRecording(tokens[1]);
+			else
+				std::cerr<<"Wrong number of arguments for record control pipe command"<<std::endl;
+			}
+		catch(const std::runtime_error& err)
+			{
+			std::cerr<<"Cannot record due to exception "<<err.what()<<std::endl;
+			}
+		return true;
+		}
+	if(isToken(tokens[0],"pause"))
+		{
+		/* Freeze or release the sand reading, like the stock Pause Topography tool: */
+		if(tokens.size()==2&&(isToken(tokens[1],"on")||isToken(tokens[1],"off")))
+			pauseUpdates=isToken(tokens[1],"on");
+		else
+			pauseUpdates=!pauseUpdates;
+		pauseUpdatesToggle->setToggle(pauseUpdates);
+		return true;
+		}
+	
 	if(isToken(tokens[0],"synth"))
 		{
 		/* Replace the synthetic sand surface: */

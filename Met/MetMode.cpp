@@ -299,6 +299,8 @@ void MetMode::updateTargets(void)
 	contourOpacity.target=state.contours?1.0f:0.0f;
 	barbOpacity.target=state.barbs?1.0f:0.0f;
 	markerOpacity.target=state.markers?1.0f:0.0f;
+	labelOpacity.target=state.labels&&state.contours?1.0f:0.0f;
+	legendOpacity.target=state.legend?1.0f:0.0f;
 	}
 
 void MetMode::updateBarbs(void)
@@ -348,6 +350,180 @@ void MetMode::updateBarbs(void)
 			}
 	}
 
+void MetMode::updateLabels(void)
+	{
+	labelInstances.clear();
+	if(!haveResult)
+		return;
+	const Result& result=results.getLockedValue();
+	const Grid& value=result.fields.value;
+	const Preset& preset=result.preset;
+	
+	/* Walk along two east-west lines, away from the middle of the box where highs and lows tend to sit, and label each contour where it crosses: */
+	int border=int(ceil(borderWidth/mapWidth*double(gridSize[0])));
+	double cmPerCell=boxSize[0]/double(gridSize[0]);
+	for(int line=0;line<2;++line)
+		{
+		int y=line==0?gridSize[1]*3/10:gridSize[1]*7/10;
+		double lastLabelX=-1.0e10;
+		for(int x=border;x<gridSize[0]-border-1;++x)
+			{
+			double v0=(double(value(x,y))-preset.refValue)/preset.contourInterval;
+			double v1=(double(value(x+1,y))-preset.refValue)/preset.contourInterval;
+			double level=floor(v0<v1?v1:v0);
+			if((v0<level)!=(v1<level)&&v0!=v1)
+				{
+				double t=(level-v0)/(v1-v0);
+				double bx=(double(x)+0.5+t)*cmPerCell-boxSize[0]*0.5;
+				if(bx-lastLabelX>=double(labelSpacing))
+					{
+					LabelInstance label;
+					label.x=float(bx);
+					label.y=float((double(y)+0.5)*boxSize[1]/double(gridSize[1])-boxSize[1]*0.5);
+					label.value=float(preset.refValue+level*preset.contourInterval);
+					label.z=float((double(label.value)-preset.refValue)/preset.scalePerCm);
+					labelInstances.push_back(label);
+					lastLabelX=bx;
+					}
+				}
+			}
+		}
+	}
+
+namespace {
+
+inline GLfloat toOutput(GLfloat c,bool linearOutput) // Converts an sRGB color component to what the frame buffer expects
+	{
+	if(!linearOutput)
+		return c;
+	return c<=0.04045f?c/12.92f:powf((c+0.055f)/1.055f,2.4f);
+	}
+
+}
+
+void MetMode::drawLegend(bool linearOutput) const
+	{
+	/*********************************************************************
+	The legend is a strip along the south wall, inside the masked border
+	band so it never covers data, facing the side where the keypad sits.
+	*********************************************************************/
+	
+	const Preset& preset=state.presets[state.preset];
+	GLfloat alpha=legendOpacity.current*brightness.current;
+	float left=float(-boxSize[0]*0.5),bottom=float(-boxSize[1]*0.5);
+	float stripHeight=float(borderWidth/mapWidth*boxSize[0]);
+	float rowHeight=stripHeight*0.5f;
+	float th=rowHeight*0.72f<textHeight?rowHeight*0.72f:textHeight;
+	float margin=th*0.6f;
+	
+	/* The dark patch: */
+	glColor4f(0.0f,0.0f,0.0f,0.8f*alpha);
+	glBegin(GL_QUADS);
+	glVertex3f(left,bottom,0.0f);
+	glVertex3f(-left,bottom,0.0f);
+	glVertex3f(-left,bottom+stripHeight,0.0f);
+	glVertex3f(left,bottom+stripHeight,0.0f);
+	glEnd();
+	
+	font->setTextHeight(th);
+	font->setHAlignment(GLFont::Left);
+	font->setVAlignment(GLFont::VCenter);
+	font->setBackgroundColor(GLFont::Color(0.0f,0.0f,0.0f,alpha)); // The font modulates the whole string by its background opacity
+	font->setForegroundColor(GLFont::Color(1.0f,1.0f,1.0f,alpha));
+	char text[160];
+	
+	/* Top row: what the sand represents, and the wind balance: */
+	float y=bottom+rowHeight*1.5f;
+	float x=left+margin;
+	if(state.preset==0)
+		snprintf(text,sizeof(text),"Upper air: 500 hPa height, contours every %g m",preset.contourInterval);
+	else
+		snprintf(text,sizeof(text),"Surface: sea-level pressure, contours every %g hPa",preset.contourInterval);
+	font->drawString(GLFont::Vector(x,y,0.0f),text);
+	x+=font->calcStringSize(text)[0]+margin*3.0f;
+	
+	double lat=state.dynamics.latitude;
+	char dynamics[100];
+	if(!state.dynamics.coriolis)
+		snprintf(dynamics,sizeof(dynamics),"Coriolis OFF");
+	else
+		snprintf(dynamics,sizeof(dynamics),"Coriolis ON  %g %s",fabs(lat),lat>0.0?"N":(lat<0.0?"S":""));
+	if(state.dynamics.r()>0.0)
+		snprintf(text,sizeof(text),"%s   Friction %s: wind crosses contours at %.0f deg",dynamics,state.dynamics.friction?"ON":"(minimum)",state.dynamics.crossAngle());
+	else
+		snprintf(text,sizeof(text),"%s   Friction OFF",dynamics);
+	font->drawString(GLFont::Vector(x,y,0.0f),text);
+	
+	/* Bottom row: color bars, barb key, frame time: */
+	y=bottom+rowHeight*0.5f;
+	x=left+margin;
+	float barLength=th*7.0f,barHeight=th*0.9f;
+	for(int bar=0;bar<2;++bar)
+		{
+		bool show=bar==0?state.fill:(state.vorticity||state.convergence);
+		if(!show)
+			continue;
+		const ColorMap& map=bar==0?fillMaps[colormapFade.current>0.5f?1:0]:overlayMap;
+		if(bar==0)
+			snprintf(text,sizeof(text),"%g",state.fillRange[state.preset][0]);
+		else
+			snprintf(text,sizeof(text),"%g",-overlayMax);
+		font->drawString(GLFont::Vector(x,y,0.0f),text);
+		x+=font->calcStringSize(text)[0]+margin*0.5f;
+		glBegin(GL_QUAD_STRIP);
+		for(int i=0;i<=32;++i)
+			{
+			int index=i*255/32;
+			glColor4f(toOutput(map[size_t(index)*3],linearOutput),toOutput(map[size_t(index)*3+1],linearOutput),toOutput(map[size_t(index)*3+2],linearOutput),alpha);
+			float bx=x+barLength*float(i)/32.0f;
+			glVertex3f(bx,y-barHeight*0.5f,0.0f);
+			glVertex3f(bx,y+barHeight*0.5f,0.0f);
+			}
+		glEnd();
+		x+=barLength+margin*0.5f;
+		if(bar==0)
+			snprintf(text,sizeof(text),"%g %s",state.fillRange[state.preset][1],preset.units());
+		else
+			snprintf(text,sizeof(text),"+%g x1e-5/s %s",overlayMax,state.convergence?"convergence (rising air)":"vorticity");
+		font->drawString(GLFont::Vector(x,y,0.0f),text);
+		x+=font->calcStringSize(text)[0]+margin*3.0f;
+		}
+	
+	if(state.barbs)
+		{
+		/* The barb key: 5, 10, and 50 kt, as west winds: */
+		static const int keySteps[3]={1,2,10};
+		static const char* keyLabels[3]={"5","10","50 kt"};
+		float keyLength=th*1.6f;
+		for(int i=0;i<3;++i)
+			{
+			BarbInstance barb;
+			barb.x=x+keyLength;
+			barb.y=y-th*0.3f;
+			barb.z=0.0f;
+			barb.dx=1.0f;
+			barb.dy=0.0f;
+			barb.step=keySteps[i];
+			glLineWidth(barbLineWidth);
+			glColor4f(1.0f,1.0f,1.0f,alpha);
+			float savedLength=barbLength;
+			const_cast<MetMode*>(this)->barbLength=keyLength;
+			drawBarb(barb,state.dynamics.latitude>=0.0);
+			const_cast<MetMode*>(this)->barbLength=savedLength;
+			x+=keyLength+margin*0.5f;
+			font->drawString(GLFont::Vector(x,y,0.0f),keyLabels[i]);
+			x+=font->calcStringSize(keyLabels[i])[0]+margin*1.5f;
+			}
+		}
+	
+	if(state.showFrameTime)
+		{
+		snprintf(text,sizeof(text),"%.1f ms",lastFrameTime*1000.0);
+		font->setHAlignment(GLFont::Right);
+		font->drawString(GLFont::Vector(-left-margin,y,0.0f),text);
+		}
+	}
+
 void MetMode::writeStatus(void)
 	{
 	writtenStateVersion=stateVersion;
@@ -375,6 +551,8 @@ void MetMode::writeStatus(void)
 	status<<"contours "<<(state.contours?"on":"off")<<std::endl;
 	status<<"barbs "<<(state.barbs?"on":"off")<<std::endl;
 	status<<"markers "<<(state.markers?"on":"off")<<std::endl;
+	status<<"labels "<<(state.labels?"on":"off")<<std::endl;
+	status<<"legend "<<(state.legend?"on":"off")<<std::endl;
 	status<<"vorticity "<<(state.vorticity?"on":"off")<<std::endl;
 	status<<"convergence "<<(state.convergence?"on":"off")<<std::endl;
 	status<<"frameTime "<<(state.showFrameTime?"on":"off")<<std::endl;
@@ -431,6 +609,8 @@ MetMode::MetMode(const Misc::ConfigurationFileSection& cfg,const std::string& co
 	state.contours=cfg.retrieveValue<bool>("./contours",true);
 	state.barbs=cfg.retrieveValue<bool>("./barbs",true);
 	state.markers=cfg.retrieveValue<bool>("./markers",true);
+	state.labels=cfg.retrieveValue<bool>("./labels",true);
+	state.legend=cfg.retrieveValue<bool>("./legend",true);
 	state.vorticity=cfg.retrieveValue<bool>("./vorticity",false);
 	state.convergence=cfg.retrieveValue<bool>("./convergence",false);
 	state.showFrameTime=cfg.retrieveValue<bool>("./showFrameTime",true);
@@ -448,7 +628,8 @@ MetMode::MetMode(const Misc::ConfigurationFileSection& cfg,const std::string& co
 	barbLength=cfg.retrieveValue<float>("./barbLength",3.2f);
 	barbLineWidth=cfg.retrieveValue<float>("./barbLineWidth",2.0f);
 	markerHeight=cfg.retrieveValue<float>("./markerHeight",4.0f);
-	textHeight=cfg.retrieveValue<float>("./textHeight",2.0f);
+	textHeight=cfg.retrieveValue<float>("./textHeight",1.6f);
+	labelSpacing=cfg.retrieveValue<float>("./labelSpacing",12.0f);
 	extremaRadius=cfg.retrieveValue<int>("./markerSearchRadius",20);
 	markerProminence=cfg.retrieveValue<double>("./markerProminence",0.5);
 	fadeTime=cfg.retrieveValue<double>("./fadeTime",0.5);
@@ -490,6 +671,8 @@ MetMode::MetMode(const Misc::ConfigurationFileSection& cfg,const std::string& co
 	contourOpacity.current=contourOpacity.target;
 	barbOpacity.current=barbOpacity.target;
 	markerOpacity.current=markerOpacity.target;
+	labelOpacity.current=labelOpacity.target;
+	legendOpacity.current=legendOpacity.target;
 	brightness=Fade(0.0f);
 	brightness.target=1.0f;
 	
@@ -602,6 +785,8 @@ void MetMode::frame(void)
 	fading=contourOpacity.update(step)||fading;
 	fading=barbOpacity.update(step)||fading;
 	fading=markerOpacity.update(step)||fading;
+	fading=labelOpacity.update(step)||fading;
+	fading=legendOpacity.update(step)||fading;
 	if(colormapFade.target>0.0f)
 		{
 		if(colormapFade.update(step))
@@ -636,6 +821,7 @@ void MetMode::frame(void)
 	if(barbsDirty&&now-lastBarbUpdate>=0.2)
 		{
 		updateBarbs();
+		updateLabels();
 		barbsDirty=false;
 		lastBarbUpdate=now;
 		}
@@ -742,6 +928,12 @@ bool MetMode::command(const std::vector<std::string>& tokens)
 		ok=setSwitch(state.barbs,tokens);
 	else if(is(c,"markers"))
 		ok=setSwitch(state.markers,tokens);
+	else if(is(c,"labels"))
+		ok=setSwitch(state.labels,tokens);
+	else if(is(c,"legend"))
+		ok=setSwitch(state.legend,tokens);
+	else if(is(c,"statusFile")&&tokens.size()==2)
+		statusFileName=tokens[1];
 	else if(is(c,"vorticity"))
 		{
 		/* Vorticity and convergence share one overlay, so switching one on switches the other off: */
@@ -957,7 +1149,8 @@ void MetMode::render(const PTransform& projectionModelview,GLContextData& contex
 	if(haveResult&&dataItem->fieldVersion!=fieldVersion)
 		{
 		const Fields& fields=results.getLockedValue().fields;
-		std::vector<GLfloat> texels(size_t(gridSize[0])*size_t(gridSize[1])*2);
+		size_t numTexels=fields.value.values.size();
+		std::vector<GLfloat> texels(numTexels*2);
 		for(size_t i=0;i<fields.value.values.size();++i)
 			{
 			texels[i*2]=GLfloat(double(fields.value.values[i])-preset.refValue);
@@ -1044,7 +1237,7 @@ void MetMode::render(const PTransform& projectionModelview,GLContextData& contex
 		for(std::vector<Extremum>::const_iterator eIt=result.extrema.begin();eIt!=result.extrema.end();++eIt)
 			{
 			GLfloat alpha=markerOpacity.current*brightness.current;
-			font->setBackgroundColor(GLFont::Color(0.0f,0.0f,0.0f,0.75f*alpha));
+			font->setBackgroundColor(GLFont::Color(0.0f,0.0f,0.0f,alpha));
 			font->setForegroundColor(eIt->high?GLFont::Color(0.55f,0.75f,1.0f,alpha):GLFont::Color(1.0f,0.6f,0.5f,alpha));
 			GLFont::Vector position;
 			position[0]=GLfloat((double(eIt->x)+0.5)/double(gridSize[0])*boxSize[0]-boxSize[0]*0.5);
@@ -1054,21 +1247,25 @@ void MetMode::render(const PTransform& projectionModelview,GLContextData& contex
 			}
 		}
 	
-	if(state.showFrameTime)
+	if(haveResult&&labelOpacity.current>0.0f)
 		{
-		char text[64];
-		snprintf(text,sizeof(text),"%.1f ms",lastFrameTime*1000.0);
-		font->setTextHeight(textHeight);
-		font->setHAlignment(GLFont::Left);
-		font->setVAlignment(GLFont::Bottom);
-		font->setBackgroundColor(GLFont::Color(0.0f,0.0f,0.0f,0.75f*brightness.current));
-		font->setForegroundColor(GLFont::Color(1.0f,1.0f,1.0f,brightness.current));
-		GLFont::Vector position;
-		position[0]=GLfloat(-boxSize[0]*0.5+1.0);
-		position[1]=GLfloat(-boxSize[1]*0.5+1.0);
-		position[2]=0.0f;
-		font->drawString(position,text);
+		/* Contour labels, so students matching a printed map know which line is which: */
+		font->setTextHeight(textHeight*0.9f);
+		font->setHAlignment(GLFont::Center);
+		font->setVAlignment(GLFont::VCenter);
+		GLfloat alpha=labelOpacity.current*brightness.current;
+		font->setBackgroundColor(GLFont::Color(0.0f,0.0f,0.0f,alpha));
+		font->setForegroundColor(GLFont::Color(1.0f,1.0f,1.0f,alpha));
+		for(std::vector<LabelInstance>::const_iterator lIt=labelInstances.begin();lIt!=labelInstances.end();++lIt)
+			{
+			char text[32];
+			snprintf(text,sizeof(text),"%g",double(lIt->value));
+			font->drawString(GLFont::Vector(lIt->x,lIt->y,lIt->z),text);
+			}
 		}
+	
+	if(legendOpacity.current>0.0f)
+		drawLegend(glIsEnabled(GL_FRAMEBUFFER_SRGB));
 	
 	glMatrixMode(GL_PROJECTION);
 	glPopMatrix();

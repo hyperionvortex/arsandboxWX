@@ -64,7 +64,7 @@ class MetMode:public GLObject
 		Preset presets[2];
 		double fillRange[2][2]; // Field values at the two ends of the fill color map, for each preset
 		Dynamics dynamics;
-		bool fill,contours,barbs,markers,vorticity,convergence,showFrameTime;
+		bool fill,contours,barbs,markers,labels,legend,vorticity,convergence,showFrameTime;
 		int colormap; // Index of the current fill color map
 		double sigma1,sigma2; // Smoothing widths in km of map distance
 		double barbSpacing; // Distance between wind barbs in km of map distance
@@ -87,6 +87,14 @@ class MetMode:public GLObject
 		float x,y,z; // Position in box space in cm
 		float dx,dy; // Unit vector pointing downwind
 		int step; // Displayed speed in 5 kt steps
+		};
+	
+	struct LabelInstance // A contour label ready to draw
+		{
+		/* Elements: */
+		public:
+		float x,y,z; // Position in box space in cm
+		float value; // Contour value
 		};
 	
 	struct Fade // A value that moves toward its target at a fixed rate, so nothing on the sand changes abruptly
@@ -157,6 +165,7 @@ class MetMode:public GLObject
 	float contourWidth,baseContourWidth; // Line widths in pixels
 	float barbLength,barbLineWidth; // Barb shaft length in cm and line width in pixels
 	float markerHeight,textHeight; // Height of the H and L letters and of other text, in cm
+	float labelSpacing; // Minimum distance between contour labels in cm
 	int extremaRadius; // Search radius for highs and lows in grid cells
 	double markerProminence; // Amount, in contour intervals, by which a high or low must stand out
 	double fadeTime; // Duration of a cross-fade in seconds
@@ -177,9 +186,10 @@ class MetMode:public GLObject
 	/* Transient display state: */
 	std::vector<BarbInstance> barbInstances;
 	std::vector<int> barbSteps; // Previously displayed step of each barb, for hysteresis
+	std::vector<LabelInstance> labelInstances;
 	double lastBarbUpdate;
 	bool barbsDirty;
-	Fade brightness,fillOpacity,overlayOpacity,contourOpacity,barbOpacity,markerOpacity,colormapFade;
+	Fade brightness,fillOpacity,overlayOpacity,contourOpacity,barbOpacity,markerOpacity,labelOpacity,legendOpacity,colormapFade;
 	int pendingAction; // Change to apply once the surface has faded to dark: 0 none, 1 switch preset, 2 leave meteorology mode
 	int pendingPreset;
 	double lastFrameTime;
@@ -191,6 +201,8 @@ class MetMode:public GLObject
 	void loadColorMap(const std::string& name,ColorMap& colorMap) const;
 	void updateTargets(void); // Sets the fade targets from the current state
 	void updateBarbs(void);
+	void updateLabels(void);
+	void drawLegend(bool linearOutput) const;
 	void changed(void) // Notes a change of state
 		{
 		++stateVersion;
