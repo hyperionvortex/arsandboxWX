@@ -141,18 +141,53 @@ f is zero or small, `sqrt(f^2 + r^2)` is never allowed below `minRate`
 latitude, and with Coriolis off, friction is raised to make up the
 difference, and the legend shows the angle that actually results.
 
+## Colormaps
+
+The sandbox reads plain `value R G B` files and has no Python
+dependency. The shipped set is listed in `tools/colormaps/catalogue.txt`:
+
+| Layer | Maps | Where |
+| --- | --- | --- |
+| Height or pressure | viridis (default), cividis, plasma, sarndbox-height, gray | `etc/Met/Colormaps`, cycled by `metColormap next` in the order of `fillColormaps` in `SARndbox.cfg` |
+| Vorticity, convergence | balance | `etc/Met/Colormaps`, chosen by `overlayColormap` |
+| Topography | topo, plus the stock `etc/HeightColorMap.cpt` | `etc/Met/TopoColormaps`, loaded with the stock command `colorMap Met/TopoColormaps/topo.cpt` |
+
+Stock SARndbox colors the sand in topography mode only when started
+with `-uhm`; without it the sand is white with contour lines.
+
+To change the set, edit the catalogue and run, with a Python that has
+matplotlib and cmocean:
+
+    python3 tools/colormaps/make_colormaps.py
+
+Every map is checked first under simulated protanopia, deuteranopia,
+and tritanopia (Machado et al. 2009), and a failing map is not written.
+The limits are CIE76 color differences of at least 25 between the two
+ends, 20 between the center and each end, and, for diverging and
+land-and-sea maps, 25 between the points halfway out on each side. The
+limits are a judgment call and the check is a simulation, not a test
+with viewers. Of the maps the build spec names, cmocean's curl fails:
+both its ends are near black (a difference of 6 for a protan viewer).
+
+turbo and RdBu are in the catalogue but held back until their
+Apache-style licenses are cleared for a GPL v2 program; see
+`CREDITS.md`.
+
 ## Tools
 
 | Tool | Purpose |
 | --- | --- |
 | `tools/keypad/met_keypad.py` | Keypad daemon. Reads a USB number pad through python3-evdev, claims it exclusively, and sends the commands in `tools/keypad/keymap.txt` |
 | `tools/panel/met_panel.py` | Control panel (Python, GTK 3). A separate program; closing or killing it never stops the sandbox |
+| `tools/colormaps/make_colormaps.py` | Development machine only. Exports the maps listed in `tools/colormaps/catalogue.txt` from matplotlib and cmocean into `etc/Met/Colormaps` and `etc/Met/TopoColormaps`, after the color-vision check |
+| `tools/colormaps/cvd.py` | The color-vision check on its own, for any `value R G B` colormap file. Standard library only |
 | `bin/MakeSyntheticFrames` | Writes an analytic sand surface as `.depth`/`.color` files that an unmodified SARndbox plays back with `-f` |
 
 ## Tests
 
     make -C Met/tests test          # CPU physics, needs only a C++ compiler
     python3 tools/keypad/test_keymap.py
+    python3 tools/colormaps/test_colormaps.py   # color-vision check and shipped maps
 
-Both run under GitHub Actions on every commit
+All three run under GitHub Actions on every commit
 (`.github/workflows/met-tests.yml`).

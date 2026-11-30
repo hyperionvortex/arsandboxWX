@@ -57,6 +57,20 @@ the stock reader accepts.
 so a command split across two reads is mis-parsed. The fork keeps the
 incomplete last line for the next read.
 
+## `colorMap` command keeps the old map's elevation range
+
+The control pipe's `colorMap` command calls `ElevationColorMap::load`
+and nothing else. The texture mapping plane, and the scaling of the
+map's range by the scale factor, are calculated only at start-up, so a
+map loaded later is stretched over the range of the map it replaced.
+Loading a map with keys from -20 to 20 cm over the stock one (-40 to
+25 cm) showed level sand as land 4.6 cm high.
+
+The fork repeats the start-up steps after each load: `setScalarRange`
+with the scale factor, then `calcTexturePlane` with the height map plane
+if one is set, otherwise the base plane. Checked on synthetic input with
+the default scale factor only.
+
 ## Topography colors look paler than the color map file (not investigated)
 
 On this machine Vrui's windows have sRGB output enabled

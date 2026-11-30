@@ -764,6 +764,7 @@ Sandbox::Sandbox(int& argc,char**& argv)
 	 waterControlDialog(0),
 	 snowLineSlider(0),waterSpeedSlider(0),waterMaxStepsSlider(0),frameRateTextField(0),waterAttenuationSlider(0),
 	 controlPipeFd(-1),
+	 colorMapScale(1.0),colorMapPlaneSet(false),
 	 metMode(0),syntheticSource(0),
 	 recordWriter(0),recordFirstTimeStamp(0.0),recordNumFrames(0)
 	{
@@ -1279,6 +1280,11 @@ Sandbox::Sandbox(int& argc,char**& argv)
 				rsIt->elevationColorMap->calcTexturePlane(depthImageRenderer);
 			}
 		
+		/* Met Sandbox: remember the mapping for height color maps loaded later: */
+		colorMapScale=sf;
+		colorMapPlaneSet=haveHeightMapPlane;
+		colorMapPlane=heightMapPlane;
+		
 		/* Initialize the surface renderer: */
 		rsIt->surfaceRenderer=new SurfaceRenderer(depthImageRenderer);
 		rsIt->surfaceRenderer->setDrawContourLines(rsIt->useContourLines);
@@ -1637,7 +1643,16 @@ void Sandbox::frame(void)
 							/* Update all height color maps: */
 							for(std::vector<RenderSettings>::iterator rsIt=renderSettings.begin();rsIt!=renderSettings.end();++rsIt)
 								if(rsIt->elevationColorMap!=0)
+									{
 									rsIt->elevationColorMap->load(tokens[1].c_str());
+									
+									/* Met Sandbox: the new map may cover a different elevation range, so redo the scaling and the mapping plane as at start-up: */
+									rsIt->elevationColorMap->setScalarRange(rsIt->elevationColorMap->getScalarRangeMin()*colorMapScale,rsIt->elevationColorMap->getScalarRangeMax()*colorMapScale);
+									if(colorMapPlaneSet)
+										rsIt->elevationColorMap->calcTexturePlane(colorMapPlane);
+									else
+										rsIt->elevationColorMap->calcTexturePlane(depthImageRenderer);
+									}
 							}
 						catch(const std::runtime_error& err)
 							{
@@ -1662,6 +1677,10 @@ void Sandbox::frame(void)
 						for(std::vector<RenderSettings>::iterator rsIt=renderSettings.begin();rsIt!=renderSettings.end();++rsIt)
 							if(rsIt->elevationColorMap!=0)
 								rsIt->elevationColorMap->calcTexturePlane(heightMapPlane);
+						
+						/* Met Sandbox: keep the plane for height color maps loaded later: */
+						colorMapPlaneSet=true;
+						colorMapPlane=heightMapPlane;
 						}
 					else
 						std::cerr<<"Wrong number of arguments for heightMapPlane control pipe command"<<std::endl;

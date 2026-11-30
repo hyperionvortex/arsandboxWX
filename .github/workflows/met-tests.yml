@@ -10,3 +10,5 @@ jobs:
         run: make -C Met/tests test
       - name: Key map
         run: python3 tools/keypad/test_keymap.py
+      - name: Colormaps
+        run: python3 tools/colormaps/test_colormaps.py

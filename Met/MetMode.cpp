@@ -638,7 +638,7 @@ MetMode::MetMode(const Misc::ConfigurationFileSection& cfg,const std::string& co
 	/* Load the color maps: */
 	colormapDir=configDir+"/Met/Colormaps";
 	std::vector<std::string> defaultNames;
-	defaultNames.push_back("viridis-approx");
+	defaultNames.push_back("viridis");
 	defaultNames.push_back("gray");
 	colormapNames=cfg.retrieveValue<std::vector<std::string> >("./fillColormaps",defaultNames);
 	if(colormapNames.empty())
@@ -646,7 +646,7 @@ MetMode::MetMode(const Misc::ConfigurationFileSection& cfg,const std::string& co
 	state.colormap=0;
 	loadColorMap(colormapNames[0],fillMaps[0]);
 	fillMaps[1]=fillMaps[0];
-	loadColorMap(cfg.retrieveValue<std::string>("./overlayColormap","bluered-approx"),overlayMap);
+	loadColorMap(cfg.retrieveValue<std::string>("./overlayColormap","balance"),overlayMap);
 	
 	defaults=state;
 	

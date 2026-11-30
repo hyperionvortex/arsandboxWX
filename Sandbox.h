@@ -252,6 +252,9 @@ class Sandbox:public Vrui::Application,public GLObject
 	GLMotif::TextFieldSlider* waterAbsorptionSlider;
 	int controlPipeFd; // File descriptor of an optional named pipe to send control commands to a running AR Sandbox
 	std::string controlPipeBuffer; // Met Sandbox: incomplete last line read from the control pipe
+	double colorMapScale; // Met Sandbox: scale factor from cm to scene units, to rescale a height color map loaded while running
+	bool colorMapPlaneSet; // Met Sandbox: whether height color maps use an explicit mapping plane instead of the base plane
+	Plane colorMapPlane; // Met Sandbox: that mapping plane
 	Met::MetMode* metMode; // Met Sandbox: the meteorology mode
 	Met::SyntheticFrameSource* syntheticSource; // Met Sandbox: the synthetic camera, if one is used
 	Threads::Mutex recordMutex; // Met Sandbox: protects the recording state

@@ -1,0 +1,24 @@
+# Met Sandbox colormap catalogue.
+#
+# One colormap per line:
+#   name | layer | source | license | status
+#
+# layer:   fill     height or pressure in meteorology mode
+#          overlay  vorticity and convergence; diverging, centered on zero
+#          topo     land and sea in topography mode; centered on sea level
+# source:  matplotlib:<name>, cmocean:<name>, file:<path from the repo root>,
+#          or ramp:<r,g,b>:<r,g,b>
+# status:  ship     exported by make_colormaps.py and checked by the tests
+#          hold     not exported until its license question is settled
+#
+# At most eight maps per layer. Licenses are recorded in docs/met/CREDITS.md.
+
+viridis         | fill    | matplotlib:viridis          | CC0                         | ship
+cividis         | fill    | matplotlib:cividis          | matplotlib (BSD-style)      | ship
+plasma          | fill    | matplotlib:plasma           | CC0                         | ship
+sarndbox-height | fill    | file:etc/HeightColorMap.cpt | GPL v2 or later (ARSandbox) | ship
+gray            | fill    | ramp:38,38,38:242,242,242   | GPL v2 or later (this fork) | ship
+turbo           | fill    | matplotlib:turbo            | Apache 2.0                  | hold
+balance         | overlay | cmocean:balance             | MIT                         | ship
+rdbu            | overlay | matplotlib:RdBu_r           | Apache-style (ColorBrewer)  | hold
+topo            | topo    | cmocean:topo                | MIT                         | ship

@@ -20,5 +20,11 @@ Changes relative to Augmented Reality Sandbox 5.1 (upstream commit
   commands for everything above, plus `screenshot`, `record`, `pause`,
   and `statusFile`.
 - Keypad daemon, key map file, and GTK control panel.
-- Unit tests for the CPU physics and the key map, run by GitHub Actions.
+- Colormaps exported from matplotlib and cmocean by
+  `tools/colormaps/make_colormaps.py`, replacing the hand-entered
+  approximations, with an automatic color-vision check.
+- Stock `colorMap` command: a map loaded while running now uses its own
+  elevation range instead of the range of the map it replaces.
+- Unit tests for the CPU physics, the key map, and the colormaps, run by
+  GitHub Actions.
 - Makefile: default `VRUI_MAKEDIR` corrected from Vrui-14.0 to Vrui-14.1.
