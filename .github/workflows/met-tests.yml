@@ -1,0 +1,12 @@
+# Runs the Met Sandbox tests that need no GPU, camera, or Vrui.
+name: Met Sandbox tests
+on: [push, pull_request]
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: CPU physics
+        run: make -C Met/tests test
+      - name: Key map
+        run: python3 tools/keypad/test_keymap.py

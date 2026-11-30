@@ -1,0 +1,308 @@
+#!/usr/bin/env python3
+# Met Sandbox control panel.
+# Copyright (c) 2026 Met Sandbox contributors
+#
+# This file is part of the Met Sandbox, a fork of the Augmented Reality
+# Sandbox (SARndbox) by Oliver Kreylos, and is distributed under the terms
+# of the GNU General Public License, version 2 or (at your option) any
+# later version. It comes WITHOUT ANY WARRANTY. See COPYING.
+"""Instructor setup panel for the Met Sandbox. It runs as its own program:
+it only sends text commands to the sandbox's control pipe and reads the
+sandbox's status file, so closing or crashing it never stops the sandbox.
+
+Every shortcut is a single key press."""
+
+import argparse
+import errno
+import os
+import sys
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+from gi.repository import GLib, Gtk  # noqa: E402
+
+# (status key, command, label, shortcut key or None)
+LAYERS = [
+    ("fill", "fill", "Color fill", "f"),
+    ("contours", "contours", "Contours", "c"),
+    ("barbs", "barbs", "Wind barbs", "b"),
+    ("markers", "markers", "H and L markers", "h"),
+    ("labels", "labels", "Contour labels", "l"),
+    ("vorticity", "vorticity", "Vorticity", "v"),
+    ("convergence", "convergence", "Convergence", "n"),
+    ("legend", "legend", "Legend", "g"),
+    ("frameTime", "frameTime", "Frame time readout", "t"),
+]
+
+# Single-key shortcuts that are not layer switches: key -> (command, description)
+SHORTCUTS = {
+    "m": ("mode toggle", "Topography / Meteorology"),
+    "p": ("preset toggle", "Upper air / Surface"),
+    "o": ("coriolis toggle", "Coriolis on / off"),
+    "e": ("hemisphere", "Other hemisphere"),
+    "r": ("friction toggle", "Friction on / off"),
+    "k": ("metColormap next", "Next colormap"),
+    "i": ("metContourInterval next", "Next contour interval"),
+    "z": ("pause", "Freeze / release sand reading"),
+    "0": ("reset", "Reset to the profile's defaults"),
+}
+
+
+class Panel(Gtk.Window):
+    def __init__(self, pipe_path, status_path):
+        super().__init__(title="Met Sandbox control panel")
+        self.pipe_path = pipe_path
+        self.status_path = status_path
+        self.pipe_fd = None
+        self.status = {}
+        self.updating = False  # True while widgets are being set from the status file
+        self.set_border_width(8)
+        self.connect("key-press-event", self.on_key)
+
+        outer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self.add(outer)
+        self.connection = Gtk.Label(xalign=0)
+        outer.pack_start(self.connection, False, False, 0)
+        columns = Gtk.Box(spacing=12)
+        outer.pack_start(columns, True, True, 0)
+        left = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        right = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        columns.pack_start(left, True, True, 0)
+        columns.pack_start(right, True, True, 0)
+
+        # Mode
+        box = self.group(left, "Mode")
+        self.mode = self.radio_row(box, [("topo", "Topography"), ("met", "Meteorology")], lambda v: "mode " + v)
+        self.preset = self.radio_row(box, [("upper", "Upper air (500 hPa)"), ("surface", "Surface")], lambda v: "preset " + v)
+
+        # Layers
+        box = self.group(left, "Layers")
+        self.layer_checks = {}
+        for key, command, label, shortcut in LAYERS:
+            check = Gtk.CheckButton(label="%s   [%s]" % (label, shortcut.upper()))
+            check.connect("toggled", self.on_switch, command)
+            box.pack_start(check, False, False, 0)
+            self.layer_checks[key] = check
+
+        # Dynamics
+        box = self.group(right, "Dynamics")
+        self.coriolis = Gtk.CheckButton(label="Coriolis   [O]")
+        self.coriolis.connect("toggled", self.on_switch, "coriolis")
+        box.pack_start(self.coriolis, False, False, 0)
+        self.latitude = self.spin_row(box, "Latitude (negative is south)", -90, 90, 5, lambda v: "latitude %g" % v)
+        button = Gtk.Button(label="Other hemisphere   [E]")
+        button.connect("clicked", lambda b: self.send("hemisphere"))
+        box.pack_start(button, False, False, 0)
+        self.friction = Gtk.CheckButton(label="Friction   [R]")
+        self.friction.connect("toggled", self.on_switch, "friction")
+        box.pack_start(self.friction, False, False, 0)
+        self.friction_angle = self.spin_row(box, "Cross-isobar angle (degrees)", 0, 85, 5, lambda v: "frictionAngle %g" % v)
+        self.cross_angle = Gtk.Label(xalign=0)
+        box.pack_start(self.cross_angle, False, False, 0)
+        self.barb_spacing = self.spin_row(box, "Barb spacing (km)", 50, 1000, 50, lambda v: "barbSpacing %g" % v)
+
+        # Display
+        box = self.group(right, "Display")
+        self.contour_interval = self.spin_row(box, "Contour interval", 0.5, 240, 1, lambda v: "metContourInterval %g" % v)
+        self.fill_min = self.spin_row(box, "Colormap value range: low end", 0, 10000, 1, None)
+        self.fill_max = self.spin_row(box, "Colormap value range: high end", 0, 10000, 1, None)
+        button = Gtk.Button(label="Apply value range")
+        button.connect("clicked", lambda b: self.send("fillRange %g %g" % (self.fill_min.get_value(), self.fill_max.get_value())))
+        box.pack_start(button, False, False, 0)
+        self.colormap = Gtk.Label(xalign=0)
+        box.pack_start(self.colormap, False, False, 0)
+        button = Gtk.Button(label="Next colormap   [K]")
+        button.connect("clicked", lambda b: self.send("metColormap next"))
+        box.pack_start(button, False, False, 0)
+
+        # Smoothing
+        box = self.group(right, "Smoothing (km)")
+        self.sigma1 = self.spin_row(box, "Contours and wind", 0, 1000, 25, None)
+        self.sigma2 = self.spin_row(box, "Vorticity and convergence", 0, 1000, 25, None)
+        button = Gtk.Button(label="Apply smoothing")
+        button.connect("clicked", lambda b: self.send("smoothing %g %g" % (self.sigma1.get_value(), self.sigma2.get_value())))
+        box.pack_start(button, False, False, 0)
+
+        # Topography
+        box = self.group(left, "Topography mode")
+        self.topo_contours = Gtk.CheckButton(label="Contour lines")
+        self.topo_contours.set_active(True)
+        self.topo_contours.connect("toggled", lambda c: self.send("useContourLines " + ("on" if c.get_active() else "off")))
+        box.pack_start(self.topo_contours, False, False, 0)
+        self.spin_row(box, "Contour spacing (cm)", 0.1, 10, 0.25, lambda v: "contourLineSpacing %g" % v, 0.75)
+        self.spin_row(box, "Rain strength (cm/s)", 0, 5, 0.05, lambda v: "rainStrength %g" % v, 0.25)
+        self.spin_row(box, "Water speed", 0, 5, 0.1, lambda v: "waterSpeed %g" % v, 1.0)
+        self.spin_row(box, "Evaporation rate (cm/s)", 0, 1, 0.01, lambda v: "evaporationRate %g" % v, 0.0)
+
+        # System
+        box = self.group(left, "System")
+        button = Gtk.Button(label="Freeze / release sand reading   [Z]")
+        button.connect("clicked", lambda b: self.send("pause"))
+        box.pack_start(button, False, False, 0)
+        button = Gtk.Button(label="Reset to defaults   [0]")
+        button.connect("clicked", lambda b: self.send("reset"))
+        box.pack_start(button, False, False, 0)
+        button = Gtk.Button(label="Save screenshot to home folder")
+        button.connect("clicked", self.on_screenshot)
+        box.pack_start(button, False, False, 0)
+        self.frame_time = Gtk.Label(xalign=0)
+        box.pack_start(self.frame_time, False, False, 0)
+
+        shortcuts = ", ".join("%s: %s" % (key.upper(), text) for key, (_, text) in sorted(SHORTCUTS.items()))
+        label = Gtk.Label(label="Shortcuts (single keys, with this window in front): " + shortcuts, xalign=0)
+        label.set_line_wrap(True)
+        label.set_max_width_chars(90)
+        outer.pack_start(label, False, False, 0)
+
+        GLib.timeout_add(500, self.refresh)
+        self.refresh()
+
+    # Widget helpers
+
+    def group(self, parent, title):
+        frame = Gtk.Frame(label=title)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        box.set_border_width(6)
+        frame.add(box)
+        parent.pack_start(frame, False, False, 0)
+        return box
+
+    def radio_row(self, parent, choices, command):
+        row = Gtk.Box(spacing=8)
+        parent.pack_start(row, False, False, 0)
+        buttons = {}
+        first = None
+        for value, label in choices:
+            button = Gtk.RadioButton.new_with_label_from_widget(first, label)
+            first = first or button
+            button.connect("toggled", self.on_radio, command, value)
+            row.pack_start(button, False, False, 0)
+            buttons[value] = button
+        return buttons
+
+    def spin_row(self, parent, label, low, high, step, command, initial=None):
+        row = Gtk.Box(spacing=8)
+        parent.pack_start(row, False, False, 0)
+        row.pack_start(Gtk.Label(label=label, xalign=0), True, True, 0)
+        spin = Gtk.SpinButton.new_with_range(low, high, step)
+        spin.set_digits(2 if step < 1 else 0)
+        if initial is not None:
+            spin.set_value(initial)
+        if command is not None:
+            spin.connect("value-changed", self.on_spin, command)
+        row.pack_start(spin, False, False, 0)
+        return spin
+
+    # Sending commands
+
+    def send(self, command):
+        data = (command + "\n").encode()
+        for attempt in range(2):
+            if self.pipe_fd is None:
+                try:
+                    self.pipe_fd = os.open(self.pipe_path, os.O_WRONLY | os.O_NONBLOCK)
+                except OSError:
+                    return False
+            try:
+                os.write(self.pipe_fd, data)
+                return True
+            except OSError as err:
+                if err.errno not in (errno.EPIPE, errno.EAGAIN):
+                    raise
+                os.close(self.pipe_fd)
+                self.pipe_fd = None
+        return False
+
+    def on_switch(self, check, command):
+        if not self.updating:
+            self.send("%s %s" % (command, "on" if check.get_active() else "off"))
+
+    def on_radio(self, button, command, value):
+        if not self.updating and button.get_active():
+            self.send(command(value))
+
+    def on_spin(self, spin, command):
+        if not self.updating:
+            self.send(command(spin.get_value()))
+
+    def on_screenshot(self, button):
+        name = GLib.DateTime.new_now_local().format("met-sandbox-%Y%m%d-%H%M%S.png")
+        self.send("screenshot " + os.path.join(os.path.expanduser("~"), name))
+
+    def on_key(self, window, event):
+        # Leave typing in number boxes alone
+        if isinstance(self.get_focus(), Gtk.SpinButton):
+            return False
+        key = chr(event.keyval).lower() if 32 <= event.keyval < 127 else ""
+        if key in SHORTCUTS:
+            self.send(SHORTCUTS[key][0])
+            return True
+        for _, command, _, shortcut in LAYERS:
+            if key == shortcut:
+                self.send(command + " toggle")
+                return True
+        return False
+
+    # Reading state back
+
+    def refresh(self):
+        try:
+            with open(self.status_path, encoding="utf-8") as f:
+                status = dict(line.rstrip("\n").split(" ", 1) for line in f if " " in line)
+            age = GLib.get_real_time() / 1e6 - os.path.getmtime(self.status_path)
+        except OSError:
+            status, age = {}, None
+        if not status:
+            self.connection.set_markup("<b>Sandbox not found.</b> Start it with scripts/run-met-sandbox.sh; the panel will connect by itself.")
+            return True
+        self.connection.set_text("Connected to the sandbox. Last change %.0f s ago." % age)
+        self.status = status
+        self.updating = True
+        try:
+            on = lambda key: status.get(key) == "on"  # noqa: E731
+            if status.get("mode") in self.mode:
+                self.mode[status["mode"]].set_active(True)
+            if status.get("preset") in self.preset:
+                self.preset[status["preset"]].set_active(True)
+            for key, check in self.layer_checks.items():
+                check.set_active(on(key))
+            self.coriolis.set_active(on("coriolis"))
+            self.friction.set_active(on("friction"))
+            focus = self.get_focus()
+            for spin, key, index in (
+                (self.latitude, "latitude", 0),
+                (self.friction_angle, "frictionAngle", 0),
+                (self.barb_spacing, "barbSpacing", 0),
+                (self.contour_interval, "contourInterval", 0),
+                (self.fill_min, "fillRange", 0),
+                (self.fill_max, "fillRange", 1),
+                (self.sigma1, "smoothing", 0),
+                (self.sigma2, "smoothing", 1),
+            ):
+                # Never overwrite a box the instructor is typing in
+                if spin is not focus and key in status:
+                    spin.set_value(float(status[key].split()[index]))
+            self.cross_angle.set_text("Wind crosses contours at %.0f degrees" % float(status.get("crossAngle", "0")))
+            self.colormap.set_text("Colormap: %s   Units: %s" % (status.get("colormap", "?"), status.get("units", "?")))
+            self.frame_time.set_text("Frame time when last changed: %.1f ms" % float(status.get("frameTimeMs", "0")))
+        finally:
+            self.updating = False
+        return True
+
+
+def main():
+    run = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "met-sandbox")
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--pipe", default=os.path.join(run, "control"))
+    parser.add_argument("--status", default=os.path.join(run, "status"))
+    args = parser.parse_args()
+    panel = Panel(args.pipe, args.status)
+    panel.connect("destroy", Gtk.main_quit)
+    panel.show_all()
+    Gtk.main()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

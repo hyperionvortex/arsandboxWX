@@ -1,0 +1,43 @@
+# Met Sandbox key map.
+#
+# The keypad daemon reads this file. Each key line is
+#   key code | command | label for majors | label for intro classes | color group | options
+# The key code is the Linux input name of the key (run the daemon with
+# --show-keys and press a key to see its name). The command is sent to the
+# sandbox's control pipe as written. The option "repeat" makes the key
+# repeat while held; without it, holding a key does nothing more.
+#
+# One key, one job: there is no shift key and no held combination.
+#
+# The device line names the keypad by its USB vendor and product ID, so a
+# keyboard plugged in for maintenance still types normally. Find the IDs
+# with --list-devices. Several device lines are allowed, for a keypad
+# plus a knob unit.
+
+device 0000:0000
+
+# Dynamics
+KEY_KP7      | coriolis toggle        | Coriolis        | Earth's spin     | dynamics |
+KEY_KP4      | hemisphere             | Hemisphere      | N / S half       | dynamics |
+KEY_KP8      | latitude up            | Latitude +      | Spin stronger    | dynamics | repeat
+KEY_KP5      | latitude down          | Latitude -      | Spin weaker      | dynamics | repeat
+KEY_KPPLUS   | friction toggle        | Friction        | Friction         | dynamics |
+KEY_KP9      | frictionAngle up       | Friction +      | More friction    | dynamics | repeat
+KEY_KP6      | frictionAngle down     | Friction -      | Less friction    | dynamics | repeat
+
+# Display
+KEY_NUMLOCK    | preset toggle           | Preset          | Upper air / Surface | display |
+KEY_KPSLASH    | fill toggle             | Shading         | Colors           | display |
+KEY_KPASTERISK | metColormap next        | Colormap        | Color scheme     | display |
+KEY_KPMINUS    | metContourInterval next | Contour interval | Line spacing    | display |
+
+# Layers
+KEY_KP1      | barbs toggle           | Barbs           | Wind             | layers |
+KEY_KP2      | markers toggle         | H and L         | Highs and lows   | layers |
+KEY_KP3      | vorticity toggle       | Vorticity       | Spin of the air  | layers |
+KEY_KP0      | convergence toggle     | Convergence     | Rising air       | layers |
+
+# Set apart
+KEY_KPENTER  | reset                  | Reset           | Start over       | reset |
+
+# KEY_KPDOT is spare.

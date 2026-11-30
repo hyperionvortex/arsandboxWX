@@ -1,0 +1,158 @@
+# Met Sandbox
+
+A fork of Oliver Kreylos's Augmented Reality Sandbox (SARndbox 5.1) that
+adds a meteorology mode. The sand is read as a 500 hPa height field or a
+sea-level pressure field; the sandbox draws smoothed contours, computes
+wind from the slope of the sand with adjustable Coriolis and friction,
+plots wind barbs, and shades vorticity or convergence. The original
+topography mode, with its water simulation, is unchanged.
+
+Licensed under the GNU General Public License, version 2, like the
+original. See `COPYING` and `docs/met/CREDITS.md`.
+
+**Status:** work in progress. Everything here has been checked against
+synthetic input on a development machine only. It has not yet been run
+with a Kinect, sand, a projector, or on the target computer. See
+`docs/met/HARDWARE-CHECKLIST.md`.
+
+## Building
+
+The fork builds the same way as the original, against the same Vrui and
+Kinect packages (see `Installation.md`):
+
+    make VRUI_MAKEDIR=<Vrui build system location>
+
+Versions the fork starts from:
+
+| Package | Version | Upstream commit |
+| --- | --- | --- |
+| Vrui | 14.1, build 001 | `c24c99776581e9d4c5eec86a448c5fc0f00ce23e` |
+| Kinect | 5.1 | `fe8d8e0d635c288abb2b2529c6df3cf35f76ef54` |
+| ARSandbox | 5.1 | `ee021ca709fed7504fe4e93a2df49ab55b33b194` |
+
+Built and run on Linux Mint 22.3 (Cinnamon), kernel 7.0.0-44, g++ 13,
+NVIDIA driver 580.178.04. The system packages needed are listed in the
+project's `APT-INSTALLS.md`.
+
+## Running
+
+    scripts/run-met-sandbox.sh -met -fpv
+
+starts the sandbox in meteorology mode with its control pipe and status
+file where the keypad daemon and control panel expect them
+(`$XDG_RUNTIME_DIR/met-sandbox/`). All of SARndbox's own options still
+work. New options:
+
+| Option | Meaning |
+| --- | --- |
+| `-met` | Start in meteorology mode |
+| `-synth <field>` | Use a synthetic camera looking at an analytic sand surface, with its own box layout; no camera or sand needed |
+
+To try it with no hardware at all:
+
+    scripts/run-met-sandbox.sh -met -synth "low:-15,0,6,25;high:25,5,4,20" \
+        -fpv Met/SyntheticProjectorMatrix.dat
+
+A synthetic field is a list of features separated by semicolons, with
+positions and sizes in cm from the box center:
+
+| Feature | Meaning |
+| --- | --- |
+| `flat` | Level sand |
+| `low:x,y,A,L` | Bowl-shaped low, depth A, radius L |
+| `high:x,y,A,L` | The same bowl turned upside down |
+| `gauss:x,y,A,s` | Gaussian bump of height A (negative for a hollow), standard deviation s |
+| `tilt:gx,gy` | Plane with slope gx, gy in cm per cm |
+
+## Commands
+
+The keypad daemon, the control panel, and scripts all send the same text
+commands, one per line, to the control pipe (`-cp <pipe>`). The stock
+commands (`colorMap`, `rainStrength`, `contourLineSpacing`, ...) still
+work. Switches take `on`, `off`, or `toggle`; with no argument they
+toggle.
+
+| Command | Does |
+| --- | --- |
+| `mode met\|topo\|toggle` | Meteorology or topography mode |
+| `preset upper\|surface\|toggle` | 500 hPa height or sea-level pressure. Friction defaults to off for upper air and on for surface |
+| `coriolis <switch>` | Coriolis on or off; off sends the flow straight into lows |
+| `hemisphere` | Jumps to the same latitude in the other hemisphere |
+| `latitude <degrees>\|up\|down` | Signed latitude, -90 to 90, in 5 degree steps straight through the equator. Stepping switches Coriolis on |
+| `friction <switch>` | Friction on or off |
+| `frictionAngle <degrees>\|up\|down` | Cross-contour angle, 0 to 85, in 5 degree steps. Stepping switches friction on |
+| `fill`, `contours`, `barbs`, `markers`, `labels`, `legend`, `frameTime` `<switch>` | Layers |
+| `vorticity <switch>`, `convergence <switch>` | The shaded overlay. They share one overlay, so switching one on switches the other off |
+| `metContourInterval <value>\|next` | Contour interval; `next` steps through half, one, and two times the preset's default |
+| `metColormap <name>\|next` | Fill colormap. Limited to one change a second, and cross-faded |
+| `fillRange <low> <high>` | Field values at the two ends of the fill colormap |
+| `smoothing <km> <km>` | Smoothing widths for contours and wind, and for vorticity and convergence |
+| `barbSpacing <km>` | Distance between wind barbs |
+| `reset` | Back to the configured defaults, keeping the mode and preset |
+| `pause [on\|off]` | Freeze or release the sand reading |
+| `screenshot <file.png>` | Save the rendered frame |
+| `record <prefix>`, `record stop` | Record raw depth frames to `<prefix>.depth` (with a `<prefix>.color` stub); replay with `-f <prefix>` |
+| `synth <field>` | Replace the synthetic sand surface (with `-synth` only) |
+| `statusFile <file>` | File the sandbox rewrites whenever a setting changes |
+
+The status file has one `key value` line per setting, and is how the
+control panel reads the current state back.
+
+## Settings
+
+Every setting is in the `Met` section of `etc/SARndbox.cfg`, with a
+comment. The values shown there are the built-in defaults. Distances are
+in km of map distance; the box's long side stands for `mapWidth` km.
+
+## How it works
+
+- **Fields are computed on the CPU.** A background thread resamples each
+  filtered depth frame onto a grid aligned with the box (160 cells along
+  the long side by default), converts sand height to field units,
+  smooths it at two widths, and takes the gradient and one curvature
+  field. The physics is plain C++ in `Met/MetFields.cpp`, with no
+  dependencies, and is unit-tested against analytic answers.
+- **The GPU draws them.** `share/Shaders/MetSurfaceShader.fs` colors the
+  sand surface from two small textures: color fill tied to fixed
+  physical values, the overlay, and antialiased contour lines. Barbs,
+  letters, labels, and the legend are plain lines and text.
+- **Controls are instant.** Wind is the stored gradient, rotated and
+  scaled by the Coriolis parameter f and the friction coefficient r;
+  vorticity and convergence are the stored curvature times a constant.
+  Changing latitude, hemisphere, or friction recomputes only the barbs.
+- **Stock code is nearly untouched.** Changes to stock files are confined
+  to `Sandbox.cpp`, `Sandbox.h`, the makefile, and `SARndbox.cfg`, and
+  every one is marked `Met Sandbox`. With meteorology mode off, the
+  topography path runs as the stock code does.
+
+### Wind balance
+
+Steady balance of pressure gradient force G, Coriolis, and linear
+friction: `V = (r G - f k x G) / (f^2 + r^2)`. Speed is
+`|G| / sqrt(f^2 + r^2)`, and the wind crosses contours toward lower
+values at `arctan(r / f)`. Vorticity is `f c lap / (f^2 + r^2)` and
+convergence is `+ r c lap / (f^2 + r^2)`, where `lap` is the Laplacian of
+the field and `c` is g for the upper-air preset and 1/rho for the
+surface preset.
+
+Friction is set as the cross-contour angle. To keep winds bounded where
+f is zero or small, `sqrt(f^2 + r^2)` is never allowed below `minRate`
+(by default the Coriolis parameter at 15 degrees latitude). Below that
+latitude, and with Coriolis off, friction is raised to make up the
+difference, and the legend shows the angle that actually results.
+
+## Tools
+
+| Tool | Purpose |
+| --- | --- |
+| `tools/keypad/met_keypad.py` | Keypad daemon. Reads a USB number pad through python3-evdev, claims it exclusively, and sends the commands in `tools/keypad/keymap.txt` |
+| `tools/panel/met_panel.py` | Control panel (Python, GTK 3). A separate program; closing or killing it never stops the sandbox |
+| `bin/MakeSyntheticFrames` | Writes an analytic sand surface as `.depth`/`.color` files that an unmodified SARndbox plays back with `-f` |
+
+## Tests
+
+    make -C Met/tests test          # CPU physics, needs only a C++ compiler
+    python3 tools/keypad/test_keymap.py
+
+Both run under GitHub Actions on every commit
+(`.github/workflows/met-tests.yml`).
