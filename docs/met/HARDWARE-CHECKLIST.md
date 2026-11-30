@@ -46,9 +46,20 @@ item below needs a person. Photos of the sand are the most useful reply.
 - [ ] Are barb speeds sensible for ordinary sculpted features (the spec
       asks for 20 to 120 kt)? If not, the vertical scale and smoothing
       need tuning with real sand.
-- [ ] Is the vorticity shading readable rather than speckled? Note that
-      default smoothing lowers the center vorticity of a 900 km wide low
-      by about 5%, and more for narrower features.
+- [ ] Is the vorticity shading readable rather than speckled at the
+      default widths (`smoothing 150 300`)?
+- [ ] Overlay smoothing comparison. Vorticity and convergence are taken
+      from sand smoothed at 300 km, contours and wind at 150 km, so the
+      overlay is weaker than the drawn contours imply (about 39% for a
+      300 km Gaussian low). On real sand, switch between
+      `smoothing 150 300` and `smoothing 150 150` (or the two Smoothing
+      boxes on the panel) and note:
+      - how speckled the overlay gets at equal widths, on level sand
+        and on a sculpted low;
+      - whether the equal-width noise is usable as a teaching point
+        (a second derivative amplifies small bumps);
+      - which pair should be the default, and whether the choice
+        deserves a keypad key.
 - [ ] Can the legend and contour labels be read on sand from the keypad
       side? Their size is `textHeight` in the configuration.
 - [ ] Are the barbs readable on sand? Their size and line width are

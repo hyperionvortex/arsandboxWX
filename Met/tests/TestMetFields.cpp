@@ -231,6 +231,31 @@ int main(void)
 	std::printf("        default smoothing gives %.1f%% of the analytic center vorticity\n",100.0*defaultRatio);
 	check(defaultRatio>0.90&&defaultRatio<1.0,"default smoothing lowers the center vorticity of a 900 km low by less than 10%");
 	
+	/*
+	The overlay smoothing width decides whether vorticity matches the drawn
+	contours. A Gaussian low of amplitude A and radius s, smoothed at
+	width sigma, has the center Laplacian 2A/s^2 * (s^2/(s^2+sigma^2))^2.
+	*/
+	{
+	Grid gaussLow=makeGrid("gauss:0,0,-6,10"); // 360 m deep, radius 300 km
+	const double s=300.0e3;
+	const double rawLaplacian=2.0*360.0/(s*s);
+
+	/* With equal widths the overlay is the Laplacian of the contoured field itself: */
+	calcFields(gaussLow,preset,cellSize,sigma1,sigma1,fields);
+	double contourLaplacian=(double(fields.value(79,60))+double(fields.value(81,60))+double(fields.value(80,59))+double(fields.value(80,61))-4.0*double(fields.value(80,60)))/(cellSize*cellSize);
+	checkClose(fields.laplacian(80,60),contourLaplacian,0.01,"equal smoothing widths: overlay Laplacian equals the Laplacian of the contoured field");
+	double f1=s*s/(s*s+sigma1*sigma1);
+	checkClose(double(fields.laplacian(80,60))/rawLaplacian,f1*f1,0.02,"equal smoothing widths: share of the unsmoothed center vorticity of a 300 km low");
+	double equalLaplacian=fields.laplacian(80,60);
+
+	/* With the default widths the overlay is weaker than the contours imply: */
+	calcFields(gaussLow,preset,cellSize,sigma1,sigma2,fields);
+	double f2=s*s/(s*s+sigma2*sigma2);
+	checkClose(double(fields.laplacian(80,60))/rawLaplacian,f2*f2,0.02,"default smoothing widths: share of the unsmoothed center vorticity of a 300 km low");
+	std::printf("        default widths show %.0f%% of the vorticity the drawn contours carry for a 300 km low\n",100.0*double(fields.laplacian(80,60))/equalLaplacian);
+	}
+
 	/* Flat sand gets no markers: */
 	Grid flat(gridW,gridH,0.0f);
 	calcFields(flat,preset,cellSize,sigma1,sigma2,fields);
