@@ -1,0 +1,130 @@
+# Demo quick start
+
+For showing the sandbox to a class. Nothing here needs the internet.
+The Kinect and projector must be plugged in and switched on before you
+start, and the sand should be roughly level to begin with.
+
+Open two terminals. Every command is run from the sandbox folder:
+
+    cd ~/alanClaude/ARSandboxWX/met-sandbox
+
+## 1. Start the sandbox (terminal 1)
+
+Meteorology mode:
+
+    scripts/run-met-sandbox.sh --projector -met -uhm
+
+Topography mode (the classic sandbox, with water):
+
+    scripts/run-met-sandbox.sh --projector -uhm
+
+Either one opens full-screen on the projector after a few seconds. You
+do not need to restart to change modes: the control panel switches
+between them while it runs.
+
+**To stop:** press Ctrl+C in terminal 1.
+
+## 2. Open the control panel (terminal 2)
+
+    python3 tools/panel/met_panel.py
+
+It opens on the monitor and connects by itself. The top line says
+"Connected to the sandbox". All the keys below work only while the
+panel window is in front, so click on it first.
+
+## 3. Meteorology mode
+
+The sand is the 500 hPa height surface: hills are highs, hollows are
+lows. Contours are every 60 m, the thick one is level sand (5520 m), and
+the barbs show the wind that balances the slope.
+
+| Key | Does | Worth showing |
+| --- | --- | --- |
+| O | Coriolis on / off | Off: wind blows straight into the low. On: it turns and follows the contours |
+| E | Other hemisphere | Circulation around a low reverses |
+| R | Friction on / off | Wind spirals in across the contours |
+| P | Upper air / Surface | Switches to sea-level pressure in hPa, contours every 4 |
+| V | Vorticity shading | Red where the air spins cyclonically, blue the other way |
+| N | Convergence shading | Needs friction on; shows where air piles up and rises |
+| B | Wind barbs on / off | |
+| H | H and L markers on / off | |
+| L | Contour labels on / off | |
+| F | Color fill on / off | |
+| K | Next colormap | |
+| I | Next contour interval | |
+| G | Legend on / off | |
+| Z | Freeze / release the sand reading | Freeze before pointing at something with your hand |
+| 0 | Reset to defaults | |
+
+Latitude and the friction angle have no key: use their number boxes in
+the panel's Dynamics section. Latitude steps by 5 degrees; negative is
+south; near the equator the wind stops following the contours.
+
+A good sequence: build one low and one high, show the barbs circling
+them, turn Coriolis off and on (O), flip hemispheres (E), switch
+friction on (R) and then convergence (N), then let students reshape the
+low and watch the wind speed change with the slope.
+
+## 4. Topography mode
+
+Press **M** in the panel to switch (M again to go back). The surface
+dips to dark and returns as elevation colors with contour lines.
+
+Everything here is in the panel's "Topography mode" section:
+
+| Control | Does |
+| --- | --- |
+| Hold to rain | Rains on the whole box while held |
+| Rain for 10 s | The same, timed |
+| Hold to drain / Drain for 30 s | Removes water |
+| Liquid | Ocean (default), Blue, Lava, Toxic, Stock water |
+| Elevation colors | Stock (sea and land), three land-only maps, an ocean chart |
+| Sea level | Where the colors put the shoreline, in cm from level sand (default -3) |
+| Contour lines, Contour spacing | |
+
+**Rain from a hand:** hold one hand flat, fingers spread, 20 to 30 cm
+above the sand for a few seconds. It rains underneath.
+
+A good sequence: build a ridge with a valley beside it, rain on the
+ridge with a hand, watch the water run to the valley, then switch the
+liquid to Lava.
+
+## 5. Challenge mode (optional)
+
+In meteorology mode, in the panel's Challenge section:
+
+1. **Load target...** and pick `example-low-and-high.mst` or
+   `example-gfs-2026-11-28.mst` (a real 500 hPa map).
+2. **Start**, and let students build it. The printable maps are next to
+   the target files in `etc/Met/Targets` (the `-contours.pdf` is the
+   handout), if you can print them beforehand.
+3. **Score** (or press S). The score appears along the far wall.
+4. Tick **Show the target's contours** (or press D) to reveal the
+   target as dashed lines, and pick Height or Vorticity for a shaded
+   map of where the sand differs.
+5. **Clear** when done.
+
+## If something goes wrong
+
+- **Nothing appears on the projector, or the terminal says "No depth
+  frames"**: press Ctrl+C and start it again. Check the Kinect's power
+  supply and USB plug.
+- **"Interface 0 is already claimed"**: a sandbox is already running.
+  Find its terminal and press Ctrl+C there.
+- **Colors and contours no longer sit on the sand**: the camera or
+  projector has moved. Recalibration takes about ten minutes; see
+  `CALIBRATION.md`.
+- **A hand or arm held still shows up as a hill**: that is intended.
+  Anything that holds still for a moment is treated as terrain.
+- **The panel says "Sandbox not found"**: start the sandbox first with
+  the command in step 1; the panel connects by itself.
+- **Keys do nothing**: click on the panel window so it is in front.
+- **Deep water moves in slow motion and the terminal prints "Ran out of
+  time"**: harmless. Drain some water.
+
+## What is not finished
+
+Worth saying if students ask: the number pad for the controls is not set
+up yet (everything runs from the panel), wind speeds run high for
+ordinary sculpting and will be tuned, and the legend on the sand is
+small.
