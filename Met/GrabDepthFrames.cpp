@@ -40,13 +40,16 @@ Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
 #include <Kinect/OpenDirectFrameSource.h>
 
 /*
-Usage: GrabDepthFrames [camera index] [-n <frames>] [-o <file.pgm>]
+Usage: GrabDepthFrames [camera index] [-n <frames>] [-o <file.pgm>] [-raw <file>]
 
 Collects raw depth frames (default 60, about 2 s), then prints the frame
 rate, how much of the image has valid depth, the distance to what is in
 the middle of the view, and the plane that best fits the middle half of
 the view. With -o, writes the time-averaged depth as a gray image:
-near is bright, far is dark, no reading is black.
+near is bright, far is dark, no reading is black. With -raw, writes the
+averaged raw depth as text for other tools: a line with the image size,
+four lines with the matrix from depth image space to camera space in
+cm, then one row of numbers per image row, -1 where there is no reading.
 */
 
 namespace {
@@ -81,12 +84,15 @@ int main(int argc,char* argv[])
 	int cameraIndex=0;
 	unsigned int wanted=60;
 	const char* imageName=0;
+	const char* rawName=0;
 	for(int i=1;i<argc;++i)
 		{
 		if(std::strcmp(argv[i],"-n")==0&&i+1<argc)
 			wanted=(unsigned int)(std::atoi(argv[++i]));
 		else if(std::strcmp(argv[i],"-o")==0&&i+1<argc)
 			imageName=argv[++i];
+		else if(std::strcmp(argv[i],"-raw")==0&&i+1<argc)
+			rawName=argv[++i];
 		else
 			cameraIndex=std::atoi(argv[i]);
 		}
@@ -193,6 +199,27 @@ int main(int argc,char* argv[])
 			std::cout<<"Middle half of the view: "<<-mz<<" cm from the camera on average, tilted "<<tilt<<" degrees from square-on to the camera"<<std::endl;
 			std::cout<<"  It covers about "<<points[points.size()-1][0]-points[0][0]<<" cm across."<<std::endl;
 			std::cout<<"  Height relative to the best-fit plane: 2% lower than "<<residuals[residuals.size()/50]<<" cm, 2% higher than "<<residuals[residuals.size()-1-residuals.size()/50]<<" cm"<<std::endl;
+			}
+		
+		if(rawName!=0)
+			{
+			std::ofstream raw(rawName);
+			raw.precision(10);
+			raw<<width<<' '<<height<<'\n';
+			for(int i=0;i<4;++i)
+				{
+				for(int j=0;j<4;++j)
+					raw<<ips.depthProjection.getMatrix()(i,j)<<' ';
+				raw<<'\n';
+				}
+			raw.precision(6);
+			for(unsigned int y=0;y<height;++y)
+				{
+				for(unsigned int x=0;x<width;++x)
+					raw<<mean[size_t(y)*size_t(width)+size_t(x)]<<' ';
+				raw<<'\n';
+				}
+			std::cout<<"Wrote "<<rawName<<std::endl;
 			}
 		
 		if(imageName!=0)
