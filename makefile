@@ -93,7 +93,8 @@ EXECUTABLES += $(EXEDIR)/CalibrateProjector \
                $(EXEDIR)/SARndboxClient
 
 # Met Sandbox additions:
-EXECUTABLES += $(EXEDIR)/MakeSyntheticFrames
+EXECUTABLES += $(EXEDIR)/MakeSyntheticFrames \
+               $(EXEDIR)/GrabDepthFrames
 
 ALL = $(EXECUTABLES)
 
@@ -240,6 +241,15 @@ $(EXEDIR)/MakeSyntheticFrames: PACKAGES += MYKINECT MYVIDEO MYIO
 $(EXEDIR)/MakeSyntheticFrames: $(MAKESYNTHETICFRAMES_SOURCES:%.cpp=$(OBJDIR)/%.o)
 .PHONY: MakeSyntheticFrames
 MakeSyntheticFrames: $(EXEDIR)/MakeSyntheticFrames
+
+GRABDEPTHFRAMES_SOURCES = Met/GrabDepthFrames.cpp
+
+$(GRABDEPTHFRAMES_SOURCES:%.cpp=$(OBJDIR)/%.o): | $(DEPDIR)/config
+
+$(EXEDIR)/GrabDepthFrames: PACKAGES += MYKINECT MYVIDEO MYGEOMETRY MYTHREADS MYMISC
+$(EXEDIR)/GrabDepthFrames: $(GRABDEPTHFRAMES_SOURCES:%.cpp=$(OBJDIR)/%.o)
+.PHONY: GrabDepthFrames
+GrabDepthFrames: $(EXEDIR)/GrabDepthFrames
 
 ########################################################################
 # Specify installation rules
