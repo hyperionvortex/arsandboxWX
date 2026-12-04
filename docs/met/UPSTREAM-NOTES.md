@@ -84,3 +84,24 @@ With `useGammaCorrection false` in a merged configuration file the
 elevation colors match `HeightColorMap.cpt` and water is blue again. The
 fork's launch scripts do that. Whether upstream intends the paler look
 has not been asked.
+
+## Water simulation cost is per step, not per pixel
+
+Measured on a real box (Kinect v1, RTX 3060, 1600x1200 projector) with
+the fork's `waterStats` command, which waits for the graphics card
+before and after the simulation loop:
+
+| Water grid | Steps per frame with water | Time per step | Time per frame |
+| --- | --- | --- | --- |
+| 640x480 (default) | about 20 | 0.44 ms | 8.5 to 10 ms |
+| 320x240 | about 10 to 14 | 0.42 ms | 4.9 to 5.7 ms |
+
+A step costs the same at a quarter of the pixels, so on this card the
+cost is fixed overhead per step (render target and shader switches, and
+the read-back of the step size), and only the number of steps matters.
+Skipping the step-size measurement on all but a frame's first step
+saved about 12% per step but needed about 25% more steps at a safety
+factor of 0.8, so it was not kept. "Ran out of time" means the frame hit
+`waterMaxSteps` (30), which happens after a long frame or in deep, fast
+water. Not measured on a slower card.
+

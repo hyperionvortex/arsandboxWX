@@ -255,6 +255,9 @@ class Sandbox:public Vrui::Application,public GLObject
 	bool pipeWater[2]; // Met Sandbox: whether rain (0) or draining (1) started from the control pipe is on
 	float pipeWaterAmount[2]; // Met Sandbox: the deposit rate each added to the water table, to take off again
 	double pipeWaterEnd[2]; // Met Sandbox: application time at which each switches itself off
+	double seaLevel; // Met Sandbox: elevation above the base plane, in cm, that the elevation color map treats as zero
+	void setSeaLevel(double newSeaLevel); // Met Sandbox
+	bool waterStats; // Met Sandbox: whether to time the water simulation and print a summary every second
 	int waterStyle; // Met Sandbox: which liquid the water is drawn as: 0 stock, 1 blue, 2 ocean, 3 lava, 4 toxic
 	void setWaterStyle(int newWaterStyle); // Met Sandbox
 	double maxPipeWaterTime; // Met Sandbox: longest time rain or draining stays on without a new command, in s

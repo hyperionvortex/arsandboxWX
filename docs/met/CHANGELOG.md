@@ -25,6 +25,10 @@ Changes relative to Augmented Reality Sandbox 5.1 (upstream commit
   approximations, with an automatic color-vision check.
 - Stock `colorMap` command: a map loaded while running now uses its own
   elevation range instead of the range of the map it replaces.
+- `seaLevel` moves the zero of the elevation colors, so level sand is
+  land instead of shoreline; the default is 3 cm below level sand.
+- A land-only elevation map, `land`, with no sea colors.
+- `waterStats` times the water simulation.
 - Water can be drawn as stock water, plain blue, ocean, lava, or toxic,
   switched while running with `waterColor`; ocean is the default.
 - `rain` and `drain` commands, hold-to-rain buttons on the control

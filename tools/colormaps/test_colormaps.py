@@ -41,7 +41,7 @@ check(cvd.check(*ramp((0, 0, 160), (245, 245, 245), (170, 0, 0)), diverging=True
 entries = make_colormaps.read_catalogue()
 names = [entry["name"] for entry in entries]
 check(len(names) == len(set(names)), "catalogue names are unique")
-for layer in ("fill", "overlay", "topo"):
+for layer in ("fill", "overlay", "topo", "land"):
     count = sum(1 for entry in entries if entry["layer"] == layer)
     check(1 <= count <= 8, "the %s layer has between one and eight maps (it has %d)" % (layer, count))
 for entry in entries:
@@ -58,9 +58,11 @@ for entry in entries:
     if entry["layer"] == "topo":
         check(values[0] < 0.0 < values[-1], "%s spans sea level" % entry["name"])
         center = -values[0] / (values[-1] - values[0])
+    elif entry["layer"] == "land":
+        check(values[0] < 0.0 < values[-1], "%s covers valleys and hills" % entry["name"])
     else:
         check(values[0] == 0.0 and values[-1] == 1.0, "%s runs from 0 to 1" % entry["name"])
-    passed, rows = cvd.check(values, colors, center, entry["layer"] != "fill")
+    passed, rows = cvd.check(values, colors, center, entry["layer"] in ("overlay", "topo"))
     check(passed, "%s passes the color-vision check (weakest end-to-end %.0f)" % (entry["name"], min(row[1] for row in rows)))
 
 # No stray files:

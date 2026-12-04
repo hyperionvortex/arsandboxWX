@@ -10,8 +10,10 @@ For each map with status "ship" it writes a "value red green blue" file:
 
 - fill and overlay maps go to etc/Met/Colormaps/<name>.cpt, 256 rows
   with values from 0 to 1;
-- topo maps go to etc/Met/TopoColormaps/<name>.cpt, with values in cm
-  above sea level, for the stock "colorMap" command.
+- topo and land maps go to etc/Met/TopoColormaps/<name>.cpt, with
+  values in cm, for the stock "colorMap" command. A topo map is
+  centered on sea level; a land map has no sea colors at all, so blue
+  on the sand can only be water.
 
 Every map goes through the color-vision check in cvd.py first, and a map
 that fails is not written. The sandbox itself needs none of this: it
@@ -32,6 +34,10 @@ import cvd
 TOPO_DEPTH = 20.0
 TOPO_HEIGHT = 20.0
 
+# Elevation range of land-only maps, in cm relative to level sand:
+LAND_LOW = -8.0
+LAND_HIGH = 12.0
+
 
 def read_catalogue(file_name=os.path.join(HERE, "catalogue.txt")):
     entries = []
@@ -41,20 +47,23 @@ def read_catalogue(file_name=os.path.join(HERE, "catalogue.txt")):
             if not line:
                 continue
             fields = [field.strip() for field in line.split("|")]
-            if len(fields) != 5 or fields[1] not in ("fill", "overlay", "topo") or fields[4] not in ("ship", "hold"):
+            if len(fields) != 5 or fields[1] not in ("fill", "overlay", "topo", "land") or fields[4] not in ("ship", "hold"):
                 raise ValueError("catalogue.txt line %d is malformed" % number)
             entries.append(dict(zip(("name", "layer", "source", "license", "status"), fields)))
     return entries
 
 
 def output_path(entry):
-    directory = "TopoColormaps" if entry["layer"] == "topo" else "Colormaps"
+    directory = "TopoColormaps" if entry["layer"] in ("topo", "land") else "Colormaps"
     return os.path.join(ROOT, "etc", "Met", directory, entry["name"] + ".cpt")
 
 
 def load_source(source):
     """Returns (values, colors) with values from 0 to 1 and color components in 0..1."""
     kind, _, rest = source.partition(":")
+    # "@low-high" after the name takes only that part of the source map
+    rest, _, part = rest.partition("@")
+    low, high = (float(v) for v in part.split("-")) if part else (0.0, 1.0)
     if kind == "matplotlib":
         import matplotlib
 
@@ -71,7 +80,7 @@ def load_source(source):
         return [0.0, 1.0], [low, high]
     else:
         raise ValueError("unknown colormap source %r" % source)
-    return [i / 255.0 for i in range(256)], [tuple(float(c) for c in colormap(i / 255.0)[:3]) for i in range(256)]
+    return [i / 255.0 for i in range(256)], [tuple(float(c) for c in colormap(low + (high - low) * i / 255.0)[:3]) for i in range(256)]
 
 
 def write_cpt(file_name, values, colors):
@@ -90,13 +99,15 @@ def main(argv):
             print("%s: held (%s), not exported" % (entry["name"], entry["license"]))
             continue
         values, colors = load_source(entry["source"])
-        passed, rows = cvd.check(values, colors, 0.5, entry["layer"] != "fill")
+        passed, rows = cvd.check(values, colors, 0.5, entry["layer"] in ("overlay", "topo"))
         cvd.report("%s (%s, %s)" % (entry["name"], entry["layer"], entry["source"]), passed, rows)
         if not passed:
             failed = True
             continue
         if entry["layer"] == "topo":
             values = [-TOPO_DEPTH + v * 2.0 * TOPO_DEPTH if v < 0.5 else (v - 0.5) * 2.0 * TOPO_HEIGHT for v in values]
+        if entry["layer"] == "land":
+            values = [LAND_LOW + v * (LAND_HIGH - LAND_LOW) for v in values]
         if not check_only:
             write_cpt(output_path(entry), values, colors)
             print("    wrote %s" % os.path.relpath(output_path(entry), ROOT))

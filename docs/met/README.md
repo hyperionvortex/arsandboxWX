@@ -90,6 +90,8 @@ toggle.
 | `barbSpacing <km>` | Distance between wind barbs |
 | `reset` | Back to the configured defaults, keeping the mode and preset |
 | `pause [on\|off]` | Freeze or release the sand reading |
+| `seaLevel <cm>\|up\|down` | Topography mode: where the elevation colors put sea level, in cm relative to level sand. Stock puts it at level sand, which turns every valley blue; the start-up value is `seaLevel` in `SARndbox.cfg` (-3). Water still pools wherever the sand is low |
+| `waterStats [on\|off]` | Time the water simulation and print a summary to the terminal every second: steps and milliseconds per frame, and how often it fell behind. Timing slows the frame a little, so it is off by default |
 | `waterColor stock\|blue\|ocean\|lava\|toxic\|next` | Topography mode: the liquid the water is drawn as. The start-up choice is `waterColor` in `SARndbox.cfg` |
 | `rain [on\|off\|toggle\|<seconds>]`, `drain [...]` | Topography mode: rain on, or drain, the whole box, as the stock Manage Water tool does. Both switch themselves off after 30 s, or after the given time, so a front end that dies cannot flood the box |
 | `screenshot <file.png>` | Save the rendered frame |
@@ -234,7 +236,7 @@ dependency. The shipped set is listed in `tools/colormaps/catalogue.txt`:
 | --- | --- | --- |
 | Height or pressure | viridis (default), cividis, plasma, sarndbox-height, gray | `etc/Met/Colormaps`, cycled by `metColormap next` in the order of `fillColormaps` in `SARndbox.cfg` |
 | Vorticity, convergence | balance | `etc/Met/Colormaps`, chosen by `overlayColormap` |
-| Topography | topo, plus the stock `etc/HeightColorMap.cpt` | `etc/Met/TopoColormaps`, loaded with the stock command `colorMap Met/TopoColormaps/topo.cpt` |
+| Topography | topo (sea and land), land (land only, so blue on the sand can only be water), plus the stock `etc/HeightColorMap.cpt` | `etc/Met/TopoColormaps`, loaded with the stock command `colorMap Met/TopoColormaps/land.cpt` or from the control panel |
 
 Stock SARndbox colors the sand in topography mode only when started
 with `-uhm`; without it the sand is white with contour lines.

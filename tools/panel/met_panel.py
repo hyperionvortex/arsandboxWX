@@ -174,6 +174,15 @@ class Panel(Gtk.Window):
             row.pack_start(button, True, True, 0)
         self.water = Gtk.Label(xalign=0)
         box.pack_start(self.water, False, False, 0)
+        self.sea_level = self.spin_row(box, "Sea level (cm from level sand)", -30, 30, 0.5, lambda v: "seaLevel %g" % v)
+        row = Gtk.Box(spacing=8)
+        box.pack_start(row, False, False, 0)
+        row.pack_start(Gtk.Label(label="Elevation colors", xalign=0), False, False, 0)
+        colors = Gtk.ComboBoxText()
+        for name, label in (("HeightColorMap.cpt", "Stock (sea and land)"), ("Met/TopoColormaps/land.cpt", "Land only"), ("Met/TopoColormaps/topo.cpt", "Ocean chart (sea and land)")):
+            colors.append(name, label)
+        colors.connect("changed", lambda c: None if c.get_active_id() is None else self.send("colorMap " + c.get_active_id()))
+        row.pack_start(colors, True, True, 0)
         row = Gtk.Box(spacing=8)
         box.pack_start(row, False, False, 0)
         row.pack_start(Gtk.Label(label="Liquid", xalign=0), False, False, 0)
@@ -351,6 +360,7 @@ class Panel(Gtk.Window):
                 (self.fill_max, "fillRange", 1),
                 (self.sigma1, "smoothing", 0),
                 (self.sigma2, "smoothing", 1),
+                (self.sea_level, "seaLevel", 0),
             ):
                 # Never overwrite a box the instructor is typing in
                 if spin is not focus and key in status:

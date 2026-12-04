@@ -768,6 +768,7 @@ Sandbox::Sandbox(int& argc,char**& argv)
 	 waterControlDialog(0),
 	 snowLineSlider(0),waterSpeedSlider(0),waterMaxStepsSlider(0),frameRateTextField(0),waterAttenuationSlider(0),
 	 controlPipeFd(-1),
+	 seaLevel(0.0),waterStats(false),
 	 maxPipeWaterTime(30.0),
 	 colorMapScale(1.0),colorMapPlaneSet(false),
 	 metMode(0),syntheticSource(0),
@@ -1224,6 +1225,7 @@ Sandbox::Sandbox(int& argc,char**& argv)
 		}
 	{
 	/* Met Sandbox: the liquid the water starts as: */
+	seaLevel=sandboxConfigFile.getSection("/SARndbox/Met").retrieveValue<double>("./seaLevel",0.0);
 	std::string waterColorName=sandboxConfigFile.getSection("/SARndbox/Met").retrieveValue<std::string>("./waterColor","stock");
 	waterStyle=0;
 	for(int i=0;i<5;++i)
@@ -1311,6 +1313,13 @@ Sandbox::Sandbox(int& argc,char**& argv)
 		rsIt->surfaceRenderer->setContourLineDistance(rsIt->contourLineSpacing);
 		rsIt->surfaceRenderer->setElevationColorMap(rsIt->elevationColorMap);
 		rsIt->surfaceRenderer->setWaterStyle(waterStyle); // Met Sandbox
+		if(!haveHeightMapPlane&&rsIt->elevationColorMap!=0&&seaLevel!=0.0)
+			{
+			/* Met Sandbox: start with the configured sea level, unless a height map plane was given explicitly: */
+			colorMapPlane=Plane(depthImageRenderer->getBasePlane().getNormal(),depthImageRenderer->getBasePlane().getOffset()+seaLevel*colorMapScale);
+			colorMapPlaneSet=true;
+			rsIt->elevationColorMap->calcTexturePlane(colorMapPlane);
+			}
 		rsIt->surfaceRenderer->setIlluminate(rsIt->hillshade);
 		if(waterTable!=0)
 			{
@@ -1922,6 +1931,19 @@ void Sandbox::setWaterStyle(int newWaterStyle)
 	updateExtraStatus();
 	}
 
+void Sandbox::setSeaLevel(double newSeaLevel)
+	{
+	/* Shift the plane the elevation color map is measured from; the water simulation and the meteorology mode keep using the base plane: */
+	seaLevel=newSeaLevel<-30.0?-30.0:(newSeaLevel>30.0?30.0:newSeaLevel);
+	const Plane& basePlane=depthImageRenderer->getBasePlane();
+	colorMapPlane=Plane(basePlane.getNormal(),basePlane.getOffset()+seaLevel*colorMapScale);
+	colorMapPlaneSet=true;
+	for(std::vector<RenderSettings>::iterator rsIt=renderSettings.begin();rsIt!=renderSettings.end();++rsIt)
+		if(rsIt->elevationColorMap!=0)
+			rsIt->elevationColorMap->calcTexturePlane(colorMapPlane);
+	updateExtraStatus();
+	}
+
 void Sandbox::updateExtraStatus(void)
 	{
 	if(metMode==0)
@@ -1932,11 +1954,33 @@ void Sandbox::updateExtraStatus(void)
 	extra+=std::string("paused ")+(pauseUpdates?"on":"off")+"\n";
 	extra+=std::string("water ")+(waterTable!=0?"on":"off")+"\n";
 	extra+=std::string("waterColor ")+waterStyleNames[waterStyle]+"\n";
+	{
+	char buffer[64];
+	snprintf(buffer,sizeof(buffer),"seaLevel %g\n",seaLevel);
+	extra+=buffer;
+	}
 	metMode->setExtraStatus(extra);
 	}
 
 bool Sandbox::metCommand(const std::vector<std::string>& tokens)
 	{
+	if(isToken(tokens[0],"seaLevel")&&tokens.size()==2)
+		{
+		/* Move the zero level of the elevation colors: a value in cm relative to level sand, or up / down in half-cm steps: */
+		if(isToken(tokens[1],"up"))
+			setSeaLevel(seaLevel+0.5);
+		else if(isToken(tokens[1],"down"))
+			setSeaLevel(seaLevel-0.5);
+		else
+			setSeaLevel(atof(tokens[1].c_str()));
+		return true;
+		}
+	if(isToken(tokens[0],"waterStats"))
+		{
+		/* Switch timing of the water simulation on or off: */
+		waterStats=tokens.size()==2?isToken(tokens[1],"on"):!waterStats;
+		return true;
+		}
 	if(isToken(tokens[0],"waterColor")&&tokens.size()==2)
 		{
 		/* Choose which liquid the water is drawn as: */
@@ -2067,6 +2111,17 @@ void Sandbox::display(GLContextData& contextData) const
 		// std::cout<<totalTimeStep<<',';
 		// Realtime::TimePointMonotonic timer;
 		
+		/* Met Sandbox: optional timing of the simulation, switched with the waterStats command. Waiting for the graphics card to finish before and after is what makes the time meaningful, and also slows the frame, so it is off by default: */
+		static double statsStart=0.0,statsMs=0.0,statsSimulated=0.0,statsWanted=0.0;
+		static unsigned int statsFrames=0,statsSteps=0,statsBehind=0;
+		Realtime::TimePointMonotonic statsTimer;
+		GLfloat statsTotal=totalTimeStep;
+		if(waterStats)
+			{
+			glFinish();
+			statsTimer.set();
+			}
+		
 		unsigned int numSteps=0;
 		while(numSteps<waterMaxSteps&&totalTimeStep>1.0e-8f)
 			{
@@ -2075,6 +2130,26 @@ void Sandbox::display(GLContextData& contextData) const
 			GLfloat timeStep=waterTable->runSimulationStep(false,contextData,textureTracker);
 			totalTimeStep-=timeStep;
 			++numSteps;
+			}
+		
+		if(waterStats)
+			{
+			glFinish();
+			statsMs+=double(statsTimer.setAndDiff())*1000.0;
+			++statsFrames;
+			statsSteps+=numSteps;
+			statsWanted+=statsTotal;
+			statsSimulated+=statsTotal-(totalTimeStep>0.0f?totalTimeStep:0.0f);
+			if(totalTimeStep>1.0e-8f)
+				++statsBehind;
+			double now=Vrui::getApplicationTime();
+			if(now-statsStart>=1.0)
+				{
+				std::cout<<"waterStats frames "<<statsFrames<<" stepsPerFrame "<<double(statsSteps)/double(statsFrames)<<" msPerFrame "<<statsMs/double(statsFrames)<<" msPerStep "<<(statsSteps>0?statsMs/double(statsSteps):0.0)<<" meanStepSize "<<(statsSteps>0?statsSimulated/double(statsSteps):0.0)<<" simulatedShare "<<(statsWanted>0.0?statsSimulated/statsWanted:1.0)<<" framesBehind "<<statsBehind<<std::endl;
+				statsStart=now;
+				statsMs=statsSimulated=statsWanted=0.0;
+				statsFrames=statsSteps=statsBehind=0;
+				}
 			}
 		
 		// DEBUGGING
@@ -2092,7 +2167,7 @@ void Sandbox::display(GLContextData& contextData) const
 			++numSteps;
 			}
 		#elif 1
-		if(totalTimeStep>1.0e-8f)
+		if(totalTimeStep>1.0e-8f&&!waterStats)
 			std::cout<<"Ran out of time by "<<totalTimeStep<<std::endl;
 		#endif
 		
