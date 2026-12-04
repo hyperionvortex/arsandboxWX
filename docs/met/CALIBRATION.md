@@ -3,6 +3,19 @@
 Do this once after the camera or projector is mounted, and again
 whenever either one moves. Everything runs from the repository root.
 
+## 0. Camera driver
+
+Linux loads a webcam driver for the Kinect that competes with Vrui for
+the camera; with it loaded, about one start in eight got no depth
+frames. Blacklist it once:
+
+    echo "blacklist gspca_kinect" | sudo tee /etc/modprobe.d/blacklist-kinect.conf
+    sudo rmmod gspca_kinect
+
+Then fetch the camera's factory calibration once per camera:
+
+    <Vrui prefix>/bin/KinectUtil getCalib 0
+
 ## 1. Box layout
 
 Flatten the sand, clear the box, and step back.

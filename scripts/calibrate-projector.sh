@@ -18,14 +18,12 @@ cd "$(dirname "$0")/.." || exit 1
 . scripts/projector-config.sh
 run=${XDG_RUNTIME_DIR:-/tmp}/met-sandbox
 mkdir -p "$run"
-tools='		section Tools
-			section DefaultTools
+tools='			section DefaultTools
 				section CalibrationTool
 					toolClass CaptureTool
 					bindings ((Mouse, 1, 2))
 				endsection
-			endsection
-		endsection'
-projector_config "$1" "$run/CalibrateProjector.cfg" "$tools" || exit 1
+			endsection'
+projector_config "$1" "$run/CalibrateProjector.cfg" "" "$tools" || exit 1
 echo "Calibrating on $PROJECTOR_OUTPUT at $PROJECTOR_WIDTH x $PROJECTOR_HEIGHT."
 exec ./bin/CalibrateProjector -s "$PROJECTOR_WIDTH" "$PROJECTOR_HEIGHT" -mergeConfig "$run/CalibrateProjector.cfg"

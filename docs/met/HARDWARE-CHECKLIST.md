@@ -1,9 +1,13 @@
 # Hardware checklist
 
-Everything in the fork so far has been checked only against synthetic
-input, on the development machine (RTX 3060, driver 580.178.04, Mint
-22.3). Claude Code cannot see sand, a projector, or a camera, so each
-item below needs a person. Photos of the sand are the most useful reply.
+Most of the fork has been checked only against synthetic input, on the
+development machine (RTX 3060, driver 580.178.04, Mint 22.3). Since
+3 December 2026 a Kinect v1 (model 1414), a 1600x1200 projector, and a
+100 cm by 77 cm box of sand are attached to that machine; items checked
+with them are ticked below, with what was found. Claude Code can read
+the camera and its own rendered frames but cannot see the sand, so
+anything about how the projection looks still needs a person. Photos of
+the sand are the most useful reply.
 
 ## What has been checked without hardware
 
@@ -24,10 +28,14 @@ item below needs a person. Photos of the sand are the most useful reply.
 
 ## M0: stock stack (needs a Kinect)
 
-- [ ] `KinectUtil list` shows the Kinect v1.
-- [ ] `RawKinectViewer` shows live depth.
-- [ ] Stock SARndbox runs from the camera. (It runs from synthetic
-      recordings: confirmed.)
+- [x] `KinectUtil list` shows the Kinect v1, and `KinectUtil getCalib 0`
+      saved its factory calibration.
+- [x] Live depth arrives: 640x480 at 30 frames a second, read with
+      `bin/GrabDepthFrames` (RawKinectViewer itself was not used).
+      With the kernel's `gspca_kinect` driver loaded, about one start in
+      eight got no frames; the driver is now blacklisted.
+- [x] Stock SARndbox runs from the camera, in a window and on the
+      projector.
 - [ ] With hands in the box, do the stock contours strobe? Describe or
       film it.
 - [ ] Record about 30 s of stock water, rain, and lava animation, for the
@@ -40,8 +48,11 @@ item below needs a person. Photos of the sand are the most useful reply.
 - [ ] Is the box the right way round? East should be to the right for
       someone standing at the keypad side. If not, say which way it is;
       a box orientation setting is not written yet.
-- [ ] Flat sand sits exactly on the base contour (5520 m or 1000 hPa).
-      Does that contour wander distractingly over level sand?
+- [x] Flat sand sits exactly on the base contour (5520 m or 1000 hPa).
+      Does that contour wander distractingly over level sand? **Yes.**
+      On sand flattened by hand (0.6 cm standard deviation) the thick
+      contour wanders across the whole box and barbs show 5 to 15 kt.
+      Not yet decided what to do about it.
 - [ ] Do contours hold steady once hands are out of the box?
 - [ ] Are barb speeds sensible for ordinary sculpted features (the spec
       asks for 20 to 120 kt)? If not, the vertical scale and smoothing
@@ -66,6 +77,21 @@ item below needs a person. Photos of the sand are the most useful reply.
       `barbLength` and `barbLineWidth`.
 - [ ] Record a session of real sand (`record <prefix>`), and copy the
       `.depth` and `.color` files back for replay tests.
+
+## Found with the hardware, 3 December 2026
+
+- The camera's view (117 cm by 91 cm at the sand) only just holds the
+  box: the tightest corners have under 2 cm of margin.
+- The sand area measures 100 cm wide at the near side and 105 cm at the
+  far side, though the box is square. Cause not found; candidates are a
+  small camera tilt the depth values do not capture, and lens
+  distortion near the edge of the view. It moves the corners of the
+  meteorology grid by up to about 2.5 cm; it does not affect where the
+  projection lands, which comes from the projector calibration.
+- With the projector calibration made that day, one far corner of the
+  box maps about 18 pixels (about 1 cm) outside the projector's image.
+- Vrui draws a red rectangle (its "tool kill zone") in a corner of the
+  window, which lands on the sand. The launch scripts now hide it.
 
 ## M6: challenge mode (needs sand, projector, a printer)
 

@@ -2,7 +2,10 @@
 # Vrui configuration fragment that opens the application's window
 # full-screen on it.
 #
-#   projector_config <output name or empty> <fragment file> [extra Desktop-section text]
+#   projector_config <output name or empty> <fragment file> [extra Desktop-section text] [extra Tools-section text]
+#
+# The fragment also hides Vrui's red "tool kill zone" rectangle, which
+# would otherwise be projected onto a corner of the sand.
 #
 # With an empty name, the first connected output that is not the primary
 # one is used. Sets PROJECTOR_OUTPUT, PROJECTOR_WIDTH, PROJECTOR_HEIGHT.
@@ -11,7 +14,7 @@
 # free software under the GNU General Public License version 2 or later.
 
 projector_config() {
-	local wanted=$1 fragment=$2 extra=$3 line
+	local wanted=$1 fragment=$2 extra=$3 tools=$4 line
 	if [ -n "$wanted" ]; then
 		line=$(xrandr --query | grep "^$wanted connected")
 	else
@@ -39,6 +42,10 @@ section Vrui
 		section Window
 			windowFullscreen true
 			outputName $PROJECTOR_OUTPUT
+		endsection
+		section Tools
+			killZoneRender false
+$tools
 		endsection
 $extra
 	endsection
