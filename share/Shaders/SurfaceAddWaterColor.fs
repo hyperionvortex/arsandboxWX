@@ -146,6 +146,7 @@ uniform sampler2DRect quantitySampler;
 uniform vec2 waterCellSize;
 uniform float waterOpacity;
 uniform float waterAnimationTime;
+uniform float waterStyle; // Met Sandbox: which liquid to draw: 0 stock water, 1 plain blue, 2 ocean, 3 lava, 4 toxic
 
 varying vec2 waterTexCoord; // Texture coordinate for water level texture
 
@@ -205,9 +206,16 @@ void addWaterColor(in vec2 fragCoord,inout vec4 baseColor)
 		                       2.0*waterCellSize.x*waterCellSize.y));
 		float colorW=pow(dot(wn,normalize(vec3(0.075,0.075,1.0))),100.0)*1.0-0.0;
 		
+		/* Met Sandbox: the liquid is chosen while running. Water, lava, and blue are the three stock variants, of which upstream leaves two commented out; ocean and toxic are new: */
 		vec4 waterColor=vec4(colorW,colorW,1.0,1.0); // Water
-		// vec4 waterColor=vec4(1.0-colorW,1.0-colorW*2.0,0.0,1.0); // Lava
-		// vec4 waterColor=vec4(0.0,0.0,1.0,1.0); // Blue
+		if(waterStyle>3.5)
+			waterColor=vec4(0.15+0.75*colorW*colorW,0.55+0.45*colorW,0.05,1.0); // Toxic: green, glinting yellow
+		else if(waterStyle>2.5)
+			waterColor=vec4(clamp(1.0-colorW,0.0,1.0),clamp(1.0-colorW*2.0,0.0,1.0),0.0,1.0); // Lava
+		else if(waterStyle>1.5)
+			waterColor=vec4(0.02+0.55*colorW*colorW,0.35+0.5*colorW,0.60+0.35*colorW,1.0); // Ocean: deep blue-green, glinting pale aqua
+		else if(waterStyle>0.5)
+			waterColor=vec4(0.0,0.0,1.0,1.0); // Blue
 		
 		/* Mix the water color with the base surface color based on the water level: */
 		baseColor=mix(baseColor,waterColor,min((waterLevel-snowLevel)*waterOpacity,1.0));

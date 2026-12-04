@@ -464,6 +464,7 @@ void SurfaceRenderer::updateSinglePassSurfaceShader(const GLLightTracker& lt,Sur
 			shader.setUniformLocation("waterCellSize");
 			shader.setUniformLocation("waterOpacity");
 			shader.setUniformLocation("waterAnimationTime");
+			shader.setUniformLocation("waterStyle"); // Met Sandbox
 			}
 		shader.setUniformLocation("projectionModelviewDepthProjection");
 		}
@@ -567,7 +568,8 @@ SurfaceRenderer::SurfaceRenderer(const DepthImageRenderer* sDepthImageRenderer)
 	 illuminate(false),
 	 waterTable(0),advectWaterTexture(false),waterOpacity(2.0f),
 	 surfaceSettingsVersion(1),
-	 animationTime(0.0)
+	 animationTime(0.0),
+	 waterStyle(0.0f)
 	{
 	/* Check if the depth projection matrix retains right-handedness: */
 	const PTransform& depthProjection=depthImageRenderer->getDepthProjection();
@@ -893,6 +895,7 @@ void SurfaceRenderer::renderSinglePass(const SurfaceRenderer::Rect& viewport,con
 		
 		/* Upload the water animation time: */
 		dataItem->heightMapShader.uploadUniform(GLfloat(animationTime));
+		dataItem->heightMapShader.uploadUniform(waterStyle); // Met Sandbox
 		}
 	
 	/* Upload the combined projection, modelview, and depth unprojection matrix: */

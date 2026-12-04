@@ -101,6 +101,7 @@ class SurfaceRenderer:public GLObject
 	
 	unsigned int surfaceSettingsVersion; // Version number of surface settings to invalidate surface rendering shader on changes
 	double animationTime; // Time value for water animation
+	GLfloat waterStyle; // Met Sandbox: which liquid the water is drawn as; see SurfaceAddWaterColor.fs
 	
 	/* Private methods: */
 	void shaderSourceFileChanged(const IO::FileMonitor::Event& event); // Callback called when one of the external shader source files is changed
@@ -129,6 +130,10 @@ class SurfaceRenderer:public GLObject
 	void setAdvectWaterTexture(bool newAdvectWaterTexture); // Sets the water texture coordinate advection flag
 	void setWaterOpacity(GLfloat newWaterOpacity); // Sets the water opacity factor
 	void setAnimationTime(double newAnimationTime); // Sets the time for water animation in seconds
+	void setWaterStyle(int newWaterStyle) // Met Sandbox: sets which liquid the water is drawn as
+		{
+		waterStyle=GLfloat(newWaterStyle);
+		}
 	void renderSinglePass(const Rect& viewport,const PTransform& projection,const OGTransform& modelview,GLContextData& contextData,TextureTracker& textureTracker) const; // Renders the surface in a single pass using the current surface settings
 	#if 0
 	void renderGlobalAmbientHeightMap(GLuint heightColorMapTexture,GLContextData& contextData) const; // Renders the global ambient component of the surface as an illuminated height map in the current OpenGL context using the given pixel-corner elevation texture and 1D height color map

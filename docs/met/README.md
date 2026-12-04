@@ -90,6 +90,7 @@ toggle.
 | `barbSpacing <km>` | Distance between wind barbs |
 | `reset` | Back to the configured defaults, keeping the mode and preset |
 | `pause [on\|off]` | Freeze or release the sand reading |
+| `waterColor stock\|blue\|ocean\|lava\|toxic\|next` | Topography mode: the liquid the water is drawn as. The start-up choice is `waterColor` in `SARndbox.cfg` |
 | `rain [on\|off\|toggle\|<seconds>]`, `drain [...]` | Topography mode: rain on, or drain, the whole box, as the stock Manage Water tool does. Both switch themselves off after 30 s, or after the given time, so a front end that dies cannot flood the box |
 | `screenshot <file.png>` | Save the rendered frame |
 | `record <prefix>`, `record stop` | Record raw depth frames to `<prefix>.depth` (with a `<prefix>.color` stub); replay with `-f <prefix>` |

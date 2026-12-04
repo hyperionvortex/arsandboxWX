@@ -25,6 +25,8 @@ Changes relative to Augmented Reality Sandbox 5.1 (upstream commit
   approximations, with an automatic color-vision check.
 - Stock `colorMap` command: a map loaded while running now uses its own
   elevation range instead of the range of the map it replaces.
+- Water can be drawn as stock water, plain blue, ocean, lava, or toxic,
+  switched while running with `waterColor`; ocean is the default.
 - `rain` and `drain` commands, hold-to-rain buttons on the control
   panel, and a `hold` option for keypad keys, so topography mode needs
   no Vrui tool binding.

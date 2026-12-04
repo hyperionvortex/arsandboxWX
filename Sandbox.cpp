@@ -120,6 +120,10 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
 // DEBUGGING
 // #include <Realtime/Time.h>
 
+namespace {
+const char* const waterStyleNames[5]={"stock","blue","ocean","lava","toxic"}; // Met Sandbox
+}
+
 /**********************************
 Methods of class Sandbox::DataItem:
 **********************************/
@@ -1218,6 +1222,14 @@ Sandbox::Sandbox(int& argc,char**& argv)
 		pipeWaterAmount[i]=0.0f;
 		pipeWaterEnd[i]=0.0;
 		}
+	{
+	/* Met Sandbox: the liquid the water starts as: */
+	std::string waterColorName=sandboxConfigFile.getSection("/SARndbox/Met").retrieveValue<std::string>("./waterColor","stock");
+	waterStyle=0;
+	for(int i=0;i<5;++i)
+		if(strcasecmp(waterColorName.c_str(),waterStyleNames[i])==0)
+			waterStyle=i;
+	}
 	updateExtraStatus();
 	if(startInMetMode)
 		metMode->setActive(true);
@@ -1298,6 +1310,7 @@ Sandbox::Sandbox(int& argc,char**& argv)
 		rsIt->surfaceRenderer->setDrawContourLines(rsIt->useContourLines);
 		rsIt->surfaceRenderer->setContourLineDistance(rsIt->contourLineSpacing);
 		rsIt->surfaceRenderer->setElevationColorMap(rsIt->elevationColorMap);
+		rsIt->surfaceRenderer->setWaterStyle(waterStyle); // Met Sandbox
 		rsIt->surfaceRenderer->setIlluminate(rsIt->hillshade);
 		if(waterTable!=0)
 			{
@@ -1900,6 +1913,15 @@ void Sandbox::setPipeWater(int which,bool on,double seconds)
 	updateExtraStatus();
 	}
 
+void Sandbox::setWaterStyle(int newWaterStyle)
+	{
+	waterStyle=newWaterStyle;
+	for(std::vector<RenderSettings>::iterator rsIt=renderSettings.begin();rsIt!=renderSettings.end();++rsIt)
+		if(rsIt->surfaceRenderer!=0)
+			rsIt->surfaceRenderer->setWaterStyle(waterStyle);
+	updateExtraStatus();
+	}
+
 void Sandbox::updateExtraStatus(void)
 	{
 	if(metMode==0)
@@ -1909,11 +1931,30 @@ void Sandbox::updateExtraStatus(void)
 	extra+=std::string("drain ")+(pipeWater[1]?"on":"off")+"\n";
 	extra+=std::string("paused ")+(pauseUpdates?"on":"off")+"\n";
 	extra+=std::string("water ")+(waterTable!=0?"on":"off")+"\n";
+	extra+=std::string("waterColor ")+waterStyleNames[waterStyle]+"\n";
 	metMode->setExtraStatus(extra);
 	}
 
 bool Sandbox::metCommand(const std::vector<std::string>& tokens)
 	{
+	if(isToken(tokens[0],"waterColor")&&tokens.size()==2)
+		{
+		/* Choose which liquid the water is drawn as: */
+		if(isToken(tokens[1],"next"))
+			setWaterStyle((waterStyle+1)%5);
+		else
+			{
+			int style=-1;
+			for(int i=0;i<5;++i)
+				if(isToken(tokens[1],waterStyleNames[i]))
+					style=i;
+			if(style>=0)
+				setWaterStyle(style);
+			else
+				std::cerr<<"Unknown water color "<<tokens[1]<<"; the choices are stock, blue, ocean, lava, toxic, next"<<std::endl;
+			}
+		return true;
+		}
 	if(isToken(tokens[0],"rain")||isToken(tokens[0],"drain"))
 		{
 		/* Rain on or drain the whole box: on, off, toggle, or a number of seconds: */

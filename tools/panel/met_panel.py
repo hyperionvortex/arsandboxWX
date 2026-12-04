@@ -174,6 +174,14 @@ class Panel(Gtk.Window):
             row.pack_start(button, True, True, 0)
         self.water = Gtk.Label(xalign=0)
         box.pack_start(self.water, False, False, 0)
+        row = Gtk.Box(spacing=8)
+        box.pack_start(row, False, False, 0)
+        row.pack_start(Gtk.Label(label="Liquid", xalign=0), False, False, 0)
+        self.water_color = Gtk.ComboBoxText()
+        for name, label in (("ocean", "Ocean"), ("blue", "Blue"), ("lava", "Lava"), ("toxic", "Toxic"), ("stock", "Stock water")):
+            self.water_color.append(name, label)
+        self.water_color.connect("changed", lambda c: None if self.updating or c.get_active_id() is None else self.send("waterColor " + c.get_active_id()))
+        row.pack_start(self.water_color, True, True, 0)
         self.spin_row(box, "Contour spacing (cm)", 0.1, 10, 0.25, lambda v: "contourLineSpacing %g" % v, 0.75)
         self.spin_row(box, "Rain strength (cm/s)", 0, 5, 0.05, lambda v: "rainStrength %g" % v, 0.25)
         self.spin_row(box, "Water speed", 0, 5, 0.1, lambda v: "waterSpeed %g" % v, 1.0)
@@ -349,6 +357,8 @@ class Panel(Gtk.Window):
                     spin.set_value(float(status[key].split()[index]))
             self.cross_angle.set_text("Wind crosses contours at %.0f degrees" % float(status.get("crossAngle", "0")))
             self.colormap.set_text("Colormap: %s   Units: %s" % (status.get("colormap", "?"), status.get("units", "?")))
+            if "waterColor" in status:
+                self.water_color.set_active_id(status["waterColor"])
             if status.get("water") == "off":
                 self.water.set_text("Water simulation is off")
             else:
