@@ -91,6 +91,8 @@ toggle.
 | `reset` | Back to the configured defaults, keeping the mode and preset |
 | `pause [on\|off]` | Freeze or release the sand reading |
 | `seaLevel <cm>\|up\|down` | Topography mode: where the elevation colors put sea level, in cm relative to level sand. Stock puts it at level sand, which turns every valley blue; the start-up value is `seaLevel` in `SARndbox.cfg` (-3). Water still pools wherever the sand is low |
+| `waterStepInterval <n> [<safety>]` | Measure the water simulation's largest stable step size only on every n-th step of a frame, reusing it times the safety factor in between. 1 is stock; the start-up values are in `SARndbox.cfg` (16 and 0.9) |
+| `waterCompare <n> <safety>` | Run the same rain-and-run-off scenario with stock stepping and with the given interval, from the same dry start, and print step counts, times, and how far the water depths differ. The picture freezes for a few seconds and the box is left dry. Use `pause on` first so the sand cannot change in between |
 | `waterStats [on\|off]` | Time the water simulation and print a summary to the terminal every second: steps and milliseconds per frame, and how often it fell behind. Timing slows the frame a little, so it is off by default |
 | `waterColor stock\|blue\|ocean\|lava\|toxic\|next` | Topography mode: the liquid the water is drawn as. The start-up choice is `waterColor` in `SARndbox.cfg` |
 | `rain [on\|off\|toggle\|<seconds>]`, `drain [...]` | Topography mode: rain on, or drain, the whole box, as the stock Manage Water tool does. Both switch themselves off after 30 s, or after the given time, so a front end that dies cannot flood the box |

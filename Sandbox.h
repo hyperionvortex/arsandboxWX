@@ -69,6 +69,7 @@ class Camera;
 }
 class FrameFilter;
 class DepthImageRenderer;
+class TextureTracker; // Met Sandbox
 class ElevationColorMap;
 class DEM;
 class SurfaceRenderer;
@@ -257,6 +258,11 @@ class Sandbox:public Vrui::Application,public GLObject
 	double pipeWaterEnd[2]; // Met Sandbox: application time at which each switches itself off
 	double seaLevel; // Met Sandbox: elevation above the base plane, in cm, that the elevation color map treats as zero
 	void setSeaLevel(double newSeaLevel); // Met Sandbox
+	unsigned int waterStepInterval; // Met Sandbox: the largest stable step size is measured on every this-many-th simulation step of a frame; 1 is stock behavior
+	float waterStepSafety; // Met Sandbox: factor applied to the measured step size for the steps that reuse it
+	mutable int waterCompare[2]; // Met Sandbox: pending request to compare a stepping policy (interval, safety in percent) with stock stepping; interval 0 if none
+	GLfloat advanceWater(GLfloat totalTimeStep,unsigned int maxSteps,unsigned int interval,float safety,unsigned int& numSteps,GLContextData& contextData,TextureTracker& textureTracker) const; // Met Sandbox: runs simulation steps until the given time has been simulated or the step limit is reached; returns the time left over
+	void compareWaterStepping(unsigned int interval,float safety,GLContextData& contextData,TextureTracker& textureTracker) const; // Met Sandbox: runs the same rain-and-settle scenario with stock stepping and with the given policy, from the same dry start, and prints how the results differ
 	bool waterStats; // Met Sandbox: whether to time the water simulation and print a summary every second
 	int waterStyle; // Met Sandbox: which liquid the water is drawn as: 0 stock, 1 blue, 2 ocean, 3 lava, 4 toxic
 	void setWaterStyle(int newWaterStyle); // Met Sandbox

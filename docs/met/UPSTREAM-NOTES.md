@@ -85,34 +85,50 @@ elevation colors match `HeightColorMap.cpt` and water is blue again. The
 fork's launch scripts do that. Whether upstream intends the paler look
 has not been asked.
 
-## Water simulation cost is per step, not per pixel
+## Water simulation: the step-size measurement is the avoidable cost
 
-Measured on a real box (Kinect v1, RTX 3060, 1600x1200 projector) with
-the fork's `waterStats` command, which waits for the graphics card
-before and after the simulation loop:
+Measured on a real box (Kinect v1 at 640x480, RTX 3060, NVIDIA 580
+driver, 1600x1200 projector). A benchmark that ran 3000 simulation steps
+in one loop, with parts left out, gave per step at the default 640x480
+water grid:
 
-| Water grid | Steps per frame with water | Time per step | Time per frame |
-| --- | --- | --- | --- |
-| 640x480 (default) | about 20 | 0.44 ms | 8.5 to 10 ms |
-| 320x240 | about 10 to 14 | 0.42 ms | 4.9 to 5.7 ms |
+| Part of a step | Time |
+| --- | --- |
+| Whole stock step | 412 us |
+| Step-size reduction passes and read-back | 144 us |
+| Second derivative and Runge-Kutta pass | 116 us |
+| Rain render and water update passes | 39 us |
+| Boundary pass | 4 us |
+| One derivative pass alone, no state changes | 46 us |
 
-A step costs the same at a quarter of the pixels, so on this card the
-cost is fixed overhead per step (render target and shader switches, and
-the read-back of the step size), and only the number of steps matters.
-Skipping the step-size measurement on all but a frame's first step
-saved about 12% per step but needed about 25% more steps at a safety
-factor of 0.8, so it was not kept. "Ran out of time" means the frame hit
-`waterMaxSteps` (30), which happens after a long frame or in deep, fast
-water. Not measured on a slower card.
+- **The passes are pixel work.** One derivative pass took 46 us at
+  640x480, 11 us at 320x240, and 3 us at 160x120. Switching frame
+  buffers added about 10 us, switching shaders nothing measurable.
+- **The step-size measurement is a fixed cost.** The ten reduction
+  passes and the `glReadPixels` that waits for them took 145 to 175 us
+  at every grid size: a third of a step at 640x480, two thirds at
+  320x240.
 
-Unregistering the rain function while no hand is raining (the block
-upstream has under `#if 0` in `Sandbox::frame`), which lets the water
-table skip two of its seven passes per step, made no measurable
-difference either (0.42 to 0.45 ms per step) and was not kept. Timing
-sections of a step with `glFinish` between them gave 0.06 to 0.09 ms per
-pass, evenly spread, with no single slow part. The lever that works is
-the number of steps: a 480x360 grid took 5.8 to 6.8 ms per frame where
-640x480 took 7.8 to 9.6 ms. Cutting the cost per step would mean doing
-more work per pass or per draw call, which is a restructuring of the
-solver and has not been attempted.
+`RungeKutta` steps do not need a fresh measurement each time. The fork
+measures on every n-th step of a frame and reuses the result, times a
+safety factor, in between (`Sandbox::advanceWater`). With n = 16 and a
+factor of 0.9, a scenario of 3 s of rain and 5 s of run-off on real
+sand, started from the same dry state and stepped both ways
+(`Sandbox::compareWaterStepping`), gave:
 
+| Water grid | Stock stepping | Every 16th step | Faster by | Largest depth difference |
+| --- | --- | --- | --- | --- |
+| 640x480 | 2475 ms | 1887 ms | 1.31 | 0.007 cm of 5.0 cm |
+| 480x360 | 1346 ms | 883 ms | 1.52 | 0.002 cm |
+| 320x240 | 778 ms | 439 ms | 1.77 | 0.002 cm |
+
+Total water volume differed by less than 1 part in 100 000. With n = 1
+the two runs are identical to the last bit, so the comparison itself
+adds no noise.
+
+Things that did not help, and were not kept: unregistering the rain
+function while no hand is raining (the block under `#if 0` in
+`Sandbox::frame`), and a version of the reuse with a factor of 0.8 and
+no periodic re-measurement. "Ran out of time" means a frame hit
+`waterMaxSteps` (30): the simulated time left over is dropped, so the
+water runs in slow motion for that frame. Not measured on a slower card.

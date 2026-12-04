@@ -1210,6 +1210,15 @@ void WaterTable2::readSnowTexture(GLContextData& contextData,TextureTracker& tex
 	glGetTexImage(GL_TEXTURE_RECTANGLE_ARB,0,GL_RED,GL_FLOAT,buffer);
 	}
 
+void WaterTable2::setQuantities(const GLfloat* quantities,GLContextData& contextData,TextureTracker& textureTracker) const
+	{
+	/* Met Sandbox: upload straight into the current conserved quantities texture: */
+	DataItem* dataItem=contextData.retrieveDataItem<DataItem>(this);
+	textureTracker.reset();
+	textureTracker.bindTexture(GL_TEXTURE_RECTANGLE_ARB,dataItem->quantity.textureObjects[dataItem->quantity.current]);
+	glTexSubImage2D(GL_TEXTURE_RECTANGLE_ARB,0,0,0,size[0],size[1],GL_RGB,GL_FLOAT,quantities);
+	}
+
 void WaterTable2::readQuantityTexture(GLContextData& contextData,TextureTracker& textureTracker,GLenum components,GLfloat* buffer) const
 	{
 	/* Get the data item: */

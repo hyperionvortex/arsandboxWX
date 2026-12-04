@@ -768,7 +768,7 @@ Sandbox::Sandbox(int& argc,char**& argv)
 	 waterControlDialog(0),
 	 snowLineSlider(0),waterSpeedSlider(0),waterMaxStepsSlider(0),frameRateTextField(0),waterAttenuationSlider(0),
 	 controlPipeFd(-1),
-	 seaLevel(0.0),waterStats(false),
+	 seaLevel(0.0),waterStepInterval(1),waterStepSafety(0.9f),waterStats(false),
 	 maxPipeWaterTime(30.0),
 	 colorMapScale(1.0),colorMapPlaneSet(false),
 	 metMode(0),syntheticSource(0),
@@ -1226,6 +1226,9 @@ Sandbox::Sandbox(int& argc,char**& argv)
 	{
 	/* Met Sandbox: the liquid the water starts as: */
 	seaLevel=sandboxConfigFile.getSection("/SARndbox/Met").retrieveValue<double>("./seaLevel",0.0);
+	waterStepInterval=sandboxConfigFile.getSection("/SARndbox/Met").retrieveValue<unsigned int>("./waterStepInterval",1U);
+	waterStepSafety=float(sandboxConfigFile.getSection("/SARndbox/Met").retrieveValue<double>("./waterStepSafety",0.9));
+	waterCompare[0]=waterCompare[1]=0;
 	std::string waterColorName=sandboxConfigFile.getSection("/SARndbox/Met").retrieveValue<std::string>("./waterColor","stock");
 	waterStyle=0;
 	for(int i=0;i<5;++i)
@@ -1931,6 +1934,111 @@ void Sandbox::setWaterStyle(int newWaterStyle)
 	updateExtraStatus();
 	}
 
+GLfloat Sandbox::advanceWater(GLfloat totalTimeStep,unsigned int maxSteps,unsigned int interval,float safety,unsigned int& numSteps,GLContextData& contextData,TextureTracker& textureTracker) const
+	{
+	/*********************************************************************
+	Stock measures the largest stable step size on every step: about ten
+	reduction passes and a read-back that waits for the graphics card,
+	145 to 175 microseconds whatever the grid size. That size changes
+	little from one step to the next, so with an interval above 1 only
+	every interval-th step measures it, and the steps in between reuse the
+	last measurement, shortened by a safety factor.
+	*********************************************************************/
+	
+	GLfloat measured=0.0f;
+	unsigned int sinceMeasured=0;
+	while(numSteps<maxSteps&&totalTimeStep>1.0e-8f)
+		{
+		GLfloat timeStep;
+		if(measured>0.0f&&sinceMeasured<interval)
+			{
+			GLfloat reused=measured*safety;
+			waterTable->setMaxStepSize(reused<totalTimeStep?reused:totalTimeStep);
+			timeStep=waterTable->runSimulationStep(true,contextData,textureTracker);
+			++sinceMeasured;
+			}
+		else
+			{
+			/* Run with a self-determined time step to maintain stability: */
+			waterTable->setMaxStepSize(totalTimeStep);
+			timeStep=waterTable->runSimulationStep(false,contextData,textureTracker);
+			
+			/* The result is the stable step size only if it was not cut short by the time left: */
+			measured=interval>1&&timeStep<totalTimeStep?timeStep:0.0f;
+			sinceMeasured=1;
+			}
+		totalTimeStep-=timeStep;
+		++numSteps;
+		}
+	return totalTimeStep;
+	}
+
+void Sandbox::compareWaterStepping(unsigned int interval,float safety,GLContextData& contextData,TextureTracker& textureTracker) const
+	{
+	const Size& size=waterTable->getSize();
+	size_t numCells=size_t(size[0])*size_t(size[1]);
+	
+	/* Build the dry starting state: water surface on the sand, no momentum: */
+	std::vector<GLfloat> grid(numCells,-1.0e4f);
+	waterTable->setWaterLevel(&grid[0],contextData,textureTracker);
+	std::vector<GLfloat> start(numCells*3);
+	waterTable->readQuantityTexture(contextData,textureTracker,GL_RGB,&start[0]);
+	for(size_t i=0;i<numCells;++i)
+		start[i*3+1]=start[i*3+2]=0.0f;
+	
+	/* The scenario: rain on the whole box for 3 s, then let it run off for 5 s, in frames of 1/60 s: */
+	GLfloat savedDeposit=waterTable->getWaterDeposit();
+	GLfloat rain=waterSpeed>0.0?GLfloat(rainStrength/waterSpeed):0.0f;
+	std::vector<GLfloat> result[2];
+	unsigned int steps[2];
+	double ms[2];
+	for(int run=0;run<2;++run)
+		{
+		waterTable->setQuantities(&start[0],contextData,textureTracker);
+		glFinish();
+		Realtime::TimePointMonotonic timer;
+		steps[run]=0;
+		for(int frame=0;frame<480;++frame)
+			{
+			waterTable->setWaterDeposit(frame<180?rain:0.0f);
+			advanceWater(1.0f/60.0f,1000000U,run==0?1U:interval,safety,steps[run],contextData,textureTracker);
+			}
+		glFinish();
+		ms[run]=double(timer.setAndDiff())*1000.0;
+		result[run].resize(numCells);
+		waterTable->readQuantityTexture(contextData,textureTracker,GL_RED,&result[run][0]);
+		}
+	waterTable->setWaterDeposit(savedDeposit);
+	
+	/* Compare water depths, which are the surface heights above the dry start: */
+	double volume[2]={0.0,0.0},maxDepth=0.0,sumSquares=0.0,maxDiff=0.0;
+	size_t numWet=0;
+	bool finite=true;
+	for(size_t i=0;i<numCells;++i)
+		{
+		double d0=double(result[0][i])-double(start[i*3]),d1=double(result[1][i])-double(start[i*3]);
+		if(!(d1==d1)||d1>1.0e6||d1<-1.0e6)
+			finite=false;
+		volume[0]+=d0;
+		volume[1]+=d1;
+		if(d0>maxDepth)
+			maxDepth=d0;
+		if(d0>0.01||d1>0.01)
+			++numWet;
+		sumSquares+=(d1-d0)*(d1-d0);
+		if(fabs(d1-d0)>maxDiff)
+			maxDiff=fabs(d1-d0);
+		}
+	double cellArea=double(waterTable->getCellSize()[0])*double(waterTable->getCellSize()[1]);
+	std::cout<<"waterCompare grid "<<size[0]<<"x"<<size[1]<<" interval "<<interval<<" safety "<<safety<<std::endl;
+	std::cout<<"waterCompare stock:  "<<steps[0]<<" steps, "<<ms[0]<<" ms, "<<ms[0]*1000.0/double(steps[0])<<" us per step, volume "<<volume[0]*cellArea<<std::endl;
+	std::cout<<"waterCompare policy: "<<steps[1]<<" steps, "<<ms[1]<<" ms, "<<ms[1]*1000.0/double(steps[1])<<" us per step, volume "<<volume[1]*cellArea<<std::endl;
+	std::cout<<"waterCompare speedup "<<ms[0]/ms[1]<<" volumeDifference "<<(volume[1]-volume[0])/volume[0]<<" deepest "<<maxDepth<<" wetCells "<<numWet<<" rmsDifference "<<sqrt(sumSquares/double(numCells))<<" largestDifference "<<maxDiff<<" finite "<<(finite?"yes":"NO")<<std::endl;
+	
+	/* Leave the box dry: */
+	waterTable->setQuantities(&start[0],contextData,textureTracker);
+	}
+
 void Sandbox::setSeaLevel(double newSeaLevel)
 	{
 	/* Shift the plane the elevation color map is measured from; the water simulation and the meteorology mode keep using the base plane: */
@@ -1964,6 +2072,26 @@ void Sandbox::updateExtraStatus(void)
 
 bool Sandbox::metCommand(const std::vector<std::string>& tokens)
 	{
+	if(isToken(tokens[0],"waterStepInterval")&&(tokens.size()==2||tokens.size()==3))
+		{
+		/* Measure the stable step size only on every n-th simulation step; 1 is stock behavior: */
+		int interval=atoi(tokens[1].c_str());
+		waterStepInterval=interval>=1&&interval<=64?(unsigned int)(interval):1U;
+		if(tokens.size()==3)
+			{
+			float safety=float(atof(tokens[2].c_str()));
+			if(safety>=0.5f&&safety<=1.0f)
+				waterStepSafety=safety;
+			}
+		return true;
+		}
+	if(isToken(tokens[0],"waterCompare")&&tokens.size()==3)
+		{
+		/* Compare a stepping policy with stock stepping; the picture freezes for a few seconds and the box is left dry: */
+		waterCompare[0]=atoi(tokens[1].c_str());
+		waterCompare[1]=int(atof(tokens[2].c_str())*100.0+0.5);
+		return true;
+		}
 	if(isToken(tokens[0],"seaLevel")&&tokens.size()==2)
 		{
 		/* Move the zero level of the elevation colors: a value in cm relative to level sand, or up / down in half-cm steps: */
@@ -2111,6 +2239,13 @@ void Sandbox::display(GLContextData& contextData) const
 		// std::cout<<totalTimeStep<<',';
 		// Realtime::TimePointMonotonic timer;
 		
+		if(waterCompare[0]>0)
+			{
+			/* Met Sandbox: run a requested comparison of stepping policies before this frame's own steps: */
+			compareWaterStepping((unsigned int)(waterCompare[0]),float(waterCompare[1])*0.01f,contextData,textureTracker);
+			waterCompare[0]=0;
+			}
+		
 		/* Met Sandbox: optional timing of the simulation, switched with the waterStats command. Waiting for the graphics card to finish before and after is what makes the time meaningful, and also slows the frame, so it is off by default: */
 		static double statsStart=0.0,statsMs=0.0,statsSimulated=0.0,statsWanted=0.0;
 		static unsigned int statsFrames=0,statsSteps=0,statsBehind=0;
@@ -2123,14 +2258,7 @@ void Sandbox::display(GLContextData& contextData) const
 			}
 		
 		unsigned int numSteps=0;
-		while(numSteps<waterMaxSteps&&totalTimeStep>1.0e-8f)
-			{
-			/* Run with a self-determined time step to maintain stability: */
-			waterTable->setMaxStepSize(totalTimeStep);
-			GLfloat timeStep=waterTable->runSimulationStep(false,contextData,textureTracker);
-			totalTimeStep-=timeStep;
-			++numSteps;
-			}
+		totalTimeStep=advanceWater(totalTimeStep,waterMaxSteps,waterStepInterval,waterStepSafety,numSteps,contextData,textureTracker);
 		
 		if(waterStats)
 			{

@@ -216,6 +216,7 @@ class WaterTable2:public GLObject
 	GLint bindQuantityTexture(GLContextData& contextData,TextureTracker& textureTracker,bool linearSampling) const; // Binds the most recent conserved quantities texture object to the next available texture unit in the given texture tracker and sets filtering mode to linear if flag is true; returns the used texture unit's index
 	void readBathymetryTexture(GLContextData& contextData,TextureTracker& textureTracker,GLfloat* buffer) const; // Reads the current bathymetry texture into the given buffer
 	void readSnowTexture(GLContextData& contextData,TextureTracker& textureTracker,GLfloat* buffer) const; // Reads the current snow height texture into the given buffer
+	void setQuantities(const GLfloat* quantities,GLContextData& contextData,TextureTracker& textureTracker) const; // Met Sandbox: sets all three conserved quantities (water surface height and the two momentum components) of every cell directly from the given RGB grid, with no adaptation; used to restore a saved state
 	void readQuantityTexture(GLContextData& contextData,TextureTracker& textureTracker,GLenum components,GLfloat* buffer) const; // Reads the given component(s) of the current conserved quantities texture into the given buffer
 	Size getBathymetrySize(void) const // Returns the width or height of the bathymetry grid
 		{

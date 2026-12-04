@@ -29,6 +29,11 @@ Changes relative to Augmented Reality Sandbox 5.1 (upstream commit
   land instead of shoreline; the default is 3 cm below level sand.
 - Three land-only elevation maps with no sea colors: `land-plasma`,
   `land-terrain`, and `land-viridis`.
+- The water simulation measures its stable step size on every 16th step
+  instead of every step: about 1.3 times faster at the stock water grid
+  and up to 1.8 times at smaller ones, with the same water to within
+  0.01 cm. `waterCompare` checks that on any box; `waterStepInterval 1`
+  restores stock stepping.
 - `waterStats` times the water simulation.
 - Water can be drawn as stock water, plain blue, ocean, lava, or toxic,
   switched while running with `waterColor`; ocean is the default.
