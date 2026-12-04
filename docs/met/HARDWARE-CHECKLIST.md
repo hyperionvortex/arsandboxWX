@@ -94,7 +94,8 @@ the sand are the most useful reply.
   projector calibration they were made with.
 - A hand or arm held still over the sand for about a third of a second
   is accepted by the stock filter as terrain, and shows in meteorology
-  mode as a narrow high with packed contours.
+  mode as a narrow high with packed contours. **This is wanted, in both
+  modes, and is not to be changed** (decided 4 December 2026).
 - The spread-hand rain gesture works in topography mode.
 - Ordinary sculpting gives winds of 50 to over 100 kt, and the steepest
   features 150 to 200 kt, the cap. The vertical scale is generous.
