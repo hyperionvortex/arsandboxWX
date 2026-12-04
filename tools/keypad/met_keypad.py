@@ -48,6 +48,7 @@ class KeyMap:
                     "plain": fields[3],
                     "group": fields[4],
                     "repeat": "repeat" in options,
+                    "hold": "hold" in options,
                 }
 
 
@@ -84,6 +85,11 @@ def commands_for(keymap, key_name, value):
     entry = keymap.keys.get(key_name)
     if entry is None:
         return None
+    if entry["hold"]:
+        # Held keys switch something on for as long as they are down. The
+        # sandbox switches it off by itself after a while, so auto-repeats
+        # resend "on" to keep it going.
+        return entry["command"] + (" off" if value == 0 else " on")
     if value == 1 or (value == 2 and entry["repeat"]):
         return entry["command"]
     return None

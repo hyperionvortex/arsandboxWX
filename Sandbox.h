@@ -252,6 +252,10 @@ class Sandbox:public Vrui::Application,public GLObject
 	GLMotif::TextFieldSlider* waterAbsorptionSlider;
 	int controlPipeFd; // File descriptor of an optional named pipe to send control commands to a running AR Sandbox
 	std::string controlPipeBuffer; // Met Sandbox: incomplete last line read from the control pipe
+	bool pipeWater[2]; // Met Sandbox: whether rain (0) or draining (1) started from the control pipe is on
+	float pipeWaterAmount[2]; // Met Sandbox: the deposit rate each added to the water table, to take off again
+	double pipeWaterEnd[2]; // Met Sandbox: application time at which each switches itself off
+	double maxPipeWaterTime; // Met Sandbox: longest time rain or draining stays on without a new command, in s
 	double colorMapScale; // Met Sandbox: scale factor from cm to scene units, to rescale a height color map loaded while running
 	bool colorMapPlaneSet; // Met Sandbox: whether height color maps use an explicit mapping plane instead of the base plane
 	Plane colorMapPlane; // Met Sandbox: that mapping plane
@@ -285,6 +289,8 @@ class Sandbox:public Vrui::Application,public GLObject
 	GLMotif::PopupWindow* createWaterControlDialog(void);
 	void startRecording(const std::string& prefix); // Met Sandbox: starts recording raw depth frames to <prefix>.depth, with a <prefix>.color stub
 	void stopRecording(void); // Met Sandbox
+	void setPipeWater(int which,bool on,double seconds); // Met Sandbox: starts or stops rain (0) or draining (1) over the whole box, as the stock Manage Water tool does, for at most the given time
+	void updateExtraStatus(void); // Met Sandbox: hands the state the meteorology mode does not know about to its status file
 	bool metCommand(const std::vector<std::string>& tokens); // Met Sandbox: executes a control command that is not one of the stock ones; returns false if it is not recognized
 	
 	/* Constructors and destructors: */

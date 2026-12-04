@@ -34,5 +34,13 @@ check(met_keypad.commands_for(keymap, "KEY_KP8", 2) == "latitude up", "holding L
 check(met_keypad.commands_for(keymap, "KEY_KPASTERISK", 2) is None, "holding Colormap does not repeat")
 check(met_keypad.commands_for(keymap, "KEY_KP8", 0) is None, "a release sends nothing")
 check(met_keypad.commands_for(keymap, "KEY_A", 1) is None, "an unmapped key sends nothing")
+
+# Held keys, such as rain: on while down, off when released
+held = dict(keymap.keys)
+keymap.keys["KEY_TEST"] = {"command": "rain", "label": "Rain", "plain": "Rain", "group": "layers", "repeat": False, "hold": True}
+check(met_keypad.commands_for(keymap, "KEY_TEST", 1) == "rain on", "a hold key sends on when pressed")
+check(met_keypad.commands_for(keymap, "KEY_TEST", 2) == "rain on", "and keeps sending on while held, to outlast the sandbox's time limit")
+check(met_keypad.commands_for(keymap, "KEY_TEST", 0) == "rain off", "and off when released")
+keymap.keys = held
 print("%d failed" % failed)
 sys.exit(1 if failed else 0)

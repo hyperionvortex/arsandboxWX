@@ -765,6 +765,7 @@ Sandbox::Sandbox(int& argc,char**& argv)
 	 snowLineSlider(0),waterSpeedSlider(0),waterMaxStepsSlider(0),frameRateTextField(0),waterAttenuationSlider(0),
 	 controlPipeFd(-1),
 	 colorMapScale(1.0),colorMapPlaneSet(false),
+	 maxPipeWaterTime(30.0),
 	 metMode(0),syntheticSource(0),
 	 recordWriter(0),recordFirstTimeStamp(0.0),recordNumFrames(0)
 	{
@@ -1211,6 +1212,13 @@ Sandbox::Sandbox(int& argc,char**& argv)
 	
 	/* Met Sandbox: create the meteorology mode: */
 	metMode=new Met::MetMode(sandboxConfigFile.getSection("/SARndbox/Met"),CONFIG_CONFIGDIR,depthImageRenderer,boxTransform,basePlaneCorners);
+	for(int i=0;i<2;++i)
+		{
+		pipeWater[i]=false;
+		pipeWaterAmount[i]=0.0f;
+		pipeWaterEnd[i]=0.0;
+		}
+	updateExtraStatus();
 	if(startInMetMode)
 		metMode->setActive(true);
 	
@@ -1790,6 +1798,13 @@ void Sandbox::frame(void)
 		}
 	
 	/* Met Sandbox: let the meteorology mode advance its state: */
+	/* Met Sandbox: rain and draining started from the control pipe switch themselves off, so a front end that dies cannot flood the box: */
+	for(int i=0;i<2;++i)
+		if(pipeWater[i]&&Vrui::getApplicationTime()>=pipeWaterEnd[i])
+			setPipeWater(i,false,0.0);
+	if(pipeWater[0]||pipeWater[1])
+		Vrui::scheduleUpdate(Vrui::getApplicationTime()+1.0/30.0);
+	
 	if(metMode!=0)
 		metMode->frame();
 	
@@ -1862,8 +1877,61 @@ void Sandbox::stopRecording(void)
 		}
 	}
 
+void Sandbox::setPipeWater(int which,bool on,double seconds)
+	{
+	if(waterTable==0)
+		return;
+	if(on&&!pipeWater[which])
+		{
+		/* Deposit at the rain strength, as the stock Manage Water tool does: */
+		pipeWaterAmount[which]=waterSpeed>0.0?float(rainStrength/waterSpeed):0.0f;
+		if(which==1)
+			pipeWaterAmount[which]=-pipeWaterAmount[which];
+		waterTable->setWaterDeposit(waterTable->getWaterDeposit()+pipeWaterAmount[which]);
+		pipeWater[which]=true;
+		}
+	else if(!on&&pipeWater[which])
+		{
+		waterTable->setWaterDeposit(waterTable->getWaterDeposit()-pipeWaterAmount[which]);
+		pipeWater[which]=false;
+		}
+	if(on)
+		pipeWaterEnd[which]=Vrui::getApplicationTime()+(seconds>0.0&&seconds<maxPipeWaterTime?seconds:maxPipeWaterTime);
+	updateExtraStatus();
+	}
+
+void Sandbox::updateExtraStatus(void)
+	{
+	if(metMode==0)
+		return;
+	std::string extra;
+	extra+=std::string("rain ")+(pipeWater[0]?"on":"off")+"\n";
+	extra+=std::string("drain ")+(pipeWater[1]?"on":"off")+"\n";
+	extra+=std::string("paused ")+(pauseUpdates?"on":"off")+"\n";
+	extra+=std::string("water ")+(waterTable!=0?"on":"off")+"\n";
+	metMode->setExtraStatus(extra);
+	}
+
 bool Sandbox::metCommand(const std::vector<std::string>& tokens)
 	{
+	if(isToken(tokens[0],"rain")||isToken(tokens[0],"drain"))
+		{
+		/* Rain on or drain the whole box: on, off, toggle, or a number of seconds: */
+		int which=isToken(tokens[0],"rain")?0:1;
+		if(metMode!=0&&metMode->isActive())
+			std::cerr<<"Ignoring "<<tokens[0]<<" control pipe command in meteorology mode"<<std::endl;
+		else if(tokens.size()==1||isToken(tokens[1],"toggle"))
+			setPipeWater(which,!pipeWater[which],0.0);
+		else if(isToken(tokens[1],"on"))
+			setPipeWater(which,true,0.0);
+		else if(isToken(tokens[1],"off"))
+			setPipeWater(which,false,0.0);
+		else if(atof(tokens[1].c_str())>0.0)
+			setPipeWater(which,true,atof(tokens[1].c_str()));
+		else
+			std::cerr<<"Malformed "<<tokens[0]<<" control pipe command"<<std::endl;
+		return true;
+		}
 	if(isToken(tokens[0],"record"))
 		{
 		/* Start or stop recording raw depth frames: */
@@ -1890,6 +1958,7 @@ bool Sandbox::metCommand(const std::vector<std::string>& tokens)
 		else
 			pauseUpdates=!pauseUpdates;
 		pauseUpdatesToggle->setToggle(pauseUpdates);
+		updateExtraStatus();
 		return true;
 		}
 	

@@ -5,7 +5,10 @@
 # The key code is the Linux input name of the key (run the daemon with
 # --show-keys and press a key to see its name). The command is sent to the
 # sandbox's control pipe as written. The option "repeat" makes the key
-# repeat while held; without it, holding a key does nothing more.
+# repeat while held; without it, holding a key does nothing more. The
+# option "hold" is for things that last as long as the key is down, such
+# as rain: the daemon sends the command with " on" added when the key
+# goes down and with " off" added when it comes up.
 #
 # One key, one job: there is no shift key and no held combination.
 #

@@ -158,6 +158,22 @@ class Panel(Gtk.Window):
         self.topo_contours.set_active(True)
         self.topo_contours.connect("toggled", lambda c: self.send("useContourLines " + ("on" if c.get_active() else "off")))
         box.pack_start(self.topo_contours, False, False, 0)
+        row = Gtk.Box(spacing=6)
+        box.pack_start(row, False, False, 0)
+        for label, command in (("Hold to rain", "rain"), ("Hold to drain", "drain")):
+            # Rain and draining last as long as the button is held down
+            button = Gtk.Button(label=label)
+            button.connect("pressed", lambda b, c=command: self.send(c + " on"))
+            button.connect("released", lambda b, c=command: self.send(c + " off"))
+            row.pack_start(button, True, True, 0)
+        row = Gtk.Box(spacing=6)
+        box.pack_start(row, False, False, 0)
+        for label, command in (("Rain for 10 s", "rain 10"), ("Drain for 30 s", "drain 30")):
+            button = Gtk.Button(label=label)
+            button.connect("clicked", lambda b, c=command: self.send(c))
+            row.pack_start(button, True, True, 0)
+        self.water = Gtk.Label(xalign=0)
+        box.pack_start(self.water, False, False, 0)
         self.spin_row(box, "Contour spacing (cm)", 0.1, 10, 0.25, lambda v: "contourLineSpacing %g" % v, 0.75)
         self.spin_row(box, "Rain strength (cm/s)", 0, 5, 0.05, lambda v: "rainStrength %g" % v, 0.25)
         self.spin_row(box, "Water speed", 0, 5, 0.1, lambda v: "waterSpeed %g" % v, 1.0)
@@ -333,6 +349,10 @@ class Panel(Gtk.Window):
                     spin.set_value(float(status[key].split()[index]))
             self.cross_angle.set_text("Wind crosses contours at %.0f degrees" % float(status.get("crossAngle", "0")))
             self.colormap.set_text("Colormap: %s   Units: %s" % (status.get("colormap", "?"), status.get("units", "?")))
+            if status.get("water") == "off":
+                self.water.set_text("Water simulation is off")
+            else:
+                self.water.set_text("Raining" if on("rain") else ("Draining" if on("drain") else ""))
             self.target.set_text("Target: %s" % status.get("target", "none"))
             self.target_contours.set_active(on("targetContours"))
             if status.get("difference") in self.difference:

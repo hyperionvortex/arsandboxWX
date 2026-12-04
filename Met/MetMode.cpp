@@ -785,6 +785,7 @@ void MetMode::writeStatus(void)
 	status<<"smoothing "<<state.sigma1<<' '<<state.sigma2<<std::endl;
 	status<<"barbSpacing "<<state.barbSpacing<<std::endl;
 	status<<"frameTimeMs "<<lastFrameTime*1000.0<<std::endl;
+	status<<extraStatus;
 	status<<"target "<<(haveTarget?target.name:std::string("none"))<<std::endl;
 	status<<"targetContours "<<(state.targetContours?"on":"off")<<std::endl;
 	status<<"difference "<<(state.difference==0?"off":(state.difference==1?"height":"vorticity"))<<std::endl;
@@ -1025,7 +1026,12 @@ void MetMode::frame(void)
 		}
 	
 	if(!state.active)
+		{
+		/* Topography mode: nothing to animate, but the control panel still reads the status file: */
+		if(stateVersion!=writtenStateVersion)
+			writeStatus();
 		return;
+		}
 	
 	/* Advance all cross-fades: */
 	float step=fadeTime>0.0?float(Vrui::getFrameTime()/fadeTime):1.0f;

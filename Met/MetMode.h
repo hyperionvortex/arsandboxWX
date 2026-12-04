@@ -154,6 +154,7 @@ class MetMode:public GLObject
 	State state,defaults;
 	unsigned int stateVersion,writtenStateVersion;
 	std::string statusFileName;
+	std::string extraStatus; // Lines the application adds to the status file
 	
 	/* Color maps: */
 	std::string colormapDir;
@@ -250,6 +251,14 @@ class MetMode:public GLObject
 		return state.active;
 		}
 	void setActive(bool newActive);
+	void setExtraStatus(const std::string& newExtraStatus) // Sets "key value" lines the application adds to the status file
+		{
+		if(extraStatus!=newExtraStatus)
+			{
+			extraStatus=newExtraStatus;
+			++stateVersion;
+			}
+		}
 	const State& getState(void) const
 		{
 		return state;
