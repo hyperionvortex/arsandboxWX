@@ -12,6 +12,12 @@ frames. Blacklist it once:
     echo "blacklist gspca_kinect" | sudo tee /etc/modprobe.d/blacklist-kinect.conf
     sudo rmmod gspca_kinect
 
+The keypad daemon reads the keypad directly, which needs the account
+that runs the sandbox to be in the `input` group. Run this once for
+that account, then log out and back in:
+
+    sudo usermod -aG input <account name>
+
 Then fetch the camera's factory calibration once per camera:
 
     <Vrui prefix>/bin/KinectUtil getCalib 0

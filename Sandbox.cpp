@@ -340,8 +340,8 @@ void Sandbox::renderRainDisk(const Point& center,Scalar radius,GLfloat strength)
 
 void Sandbox::addWater(GLContextData& contextData) const
 	{
-	/* Check if the most recent rain object list is not empty: */
-	if(handExtractor!=0&&!handExtractor->getLockedExtractedHands().empty())
+	/* Check if the most recent rain object list is not empty; Met Sandbox: hands make no rain in meteorology mode, where the water is not shown: */
+	if(handExtractor!=0&&!handExtractor->getLockedExtractedHands().empty()&&!(metMode!=0&&metMode->isActive()))
 		{
 		/* Render all rain objects into the water table: */
 		glPushAttrib(GL_ENABLE_BIT);
@@ -764,8 +764,8 @@ Sandbox::Sandbox(int& argc,char**& argv)
 	 waterControlDialog(0),
 	 snowLineSlider(0),waterSpeedSlider(0),waterMaxStepsSlider(0),frameRateTextField(0),waterAttenuationSlider(0),
 	 controlPipeFd(-1),
-	 colorMapScale(1.0),colorMapPlaneSet(false),
 	 maxPipeWaterTime(30.0),
+	 colorMapScale(1.0),colorMapPlaneSet(false),
 	 metMode(0),syntheticSource(0),
 	 recordWriter(0),recordFirstTimeStamp(0.0),recordNumFrames(0)
 	{

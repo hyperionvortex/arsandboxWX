@@ -22,7 +22,16 @@ exec 9<>"$run/control"
 echo "statusFile $run/status" >&9
 
 cd "$here"
-extra=()
+# Without Vrui's gamma correction, so the stock colors and water look as
+# they always have
+cat > "$run/Window.cfg" <<FRAGMENT
+section Vrui
+	section Desktop
+		useGammaCorrection false
+	endsection
+endsection
+FRAGMENT
+extra=(-mergeConfig "$run/Window.cfg")
 case "$1" in
 	--projector|--projector=*)
 		# Full-screen on the projector, with the view fixed to its calibration

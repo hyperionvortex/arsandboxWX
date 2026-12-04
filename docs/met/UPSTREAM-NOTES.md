@@ -71,13 +71,16 @@ with the scale factor, then `calcTexturePlane` with the height map plane
 if one is set, otherwise the base plane. Checked on synthetic input with
 the default scale factor only.
 
-## Topography colors look paler than the color map file (not investigated)
+## Stock colors and water are pale with Vrui 14.1's default configuration
 
-On this machine Vrui's windows have sRGB output enabled
-(`GL_FRAMEBUFFER_SRGB`), and stock SARndbox's elevation colors come out
-lighter than the values in `etc/HeightColorMap.cpt`: the map's
-`0 97 71` green is displayed as about `61 174 155`. That is what an
-sRGB frame buffer does to colors that are already sRGB-encoded. Whether
-this is intended, or new with recent Vrui versions, has not been
-checked. The meteorology shader converts its own colors so they match
-their files; the stock topography path is left as it is.
+Vrui 14.1's `Vrui.cfg` sets `useGammaCorrection true`, which gives
+windows an sRGB frame buffer. ARSandbox's shaders write colors that are
+already sRGB-encoded, so they are encoded twice: the elevation map's
+`0 97 71` green is displayed as about `61 174 155`, and water comes out
+pale lilac instead of blue. Seen on a real box (Kinect v1, RTX 3060) as
+well as in replays.
+
+With `useGammaCorrection false` in a merged configuration file the
+elevation colors match `HeightColorMap.cpt` and water is blue again. The
+fork's launch scripts do that. Whether upstream intends the paler look
+has not been asked.

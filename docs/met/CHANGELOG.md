@@ -28,6 +28,11 @@ Changes relative to Augmented Reality Sandbox 5.1 (upstream commit
 - `rain` and `drain` commands, hold-to-rain buttons on the control
   panel, and a `hold` option for keypad keys, so topography mode needs
   no Vrui tool binding.
+- The legend's two rows are centered along the near wall.
+- The launch scripts switch off Vrui's gamma correction, which made the
+  stock elevation colors and water pale.
+- Hands make no rain while in meteorology mode, where water is not
+  shown.
 - Wind barb pennants are isosceles triangles standing on the shaft, not
   thin slanted ones, so 50 kt reads at a glance.
 - Setup tools for a real box: `GrabDepthFrames`, `measure_box.py`,

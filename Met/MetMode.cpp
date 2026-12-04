@@ -608,12 +608,20 @@ void MetMode::drawLegend(bool linearOutput) const
 	
 	/* Top row: what the sand represents, and the wind balance: */
 	float y=bottom+rowHeight*1.5f;
-	float x=left+margin;
+	float x=0.0f;
+	float rowStart=0.0f;
+	
+	/* Each row is laid out twice: once to measure it, once to draw it centered: */
+	for(int pass=0;pass<2;++pass)
+	{
+	bool draw=pass==1;
+	x=draw?rowStart:0.0f;
 	if(state.preset==0)
 		snprintf(text,sizeof(text),"Upper air: 500 hPa height, contours every %g m",preset.contourInterval);
 	else
 		snprintf(text,sizeof(text),"Surface: sea-level pressure, contours every %g hPa",preset.contourInterval);
-	font->drawString(GLFont::Vector(x,y,0.0f),text);
+	if(draw)
+		font->drawString(GLFont::Vector(x,y,0.0f),text);
 	x+=font->calcStringSize(text)[0]+margin*3.0f;
 	
 	double lat=state.dynamics.latitude;
@@ -626,12 +634,20 @@ void MetMode::drawLegend(bool linearOutput) const
 		snprintf(text,sizeof(text),"%s   Friction %s: wind crosses contours at %.0f deg",dynamics,state.dynamics.friction?"ON":"(minimum)",state.dynamics.crossAngle());
 	else
 		snprintf(text,sizeof(text),"%s   Friction OFF",dynamics);
-	font->drawString(GLFont::Vector(x,y,0.0f),text);
+	if(draw)
+		if(draw)
+			font->drawString(GLFont::Vector(x,y,0.0f),text);
+	x+=font->calcStringSize(text)[0];
+	rowStart=-x*0.5f;
+	}
 	
 	/* Bottom row: color bars, barb key, frame time: */
 	y=bottom+rowHeight*0.5f;
-	x=left+margin;
 	float barLength=th*7.0f,barHeight=th*0.9f;
+	for(int pass=0;pass<2;++pass)
+	{
+	bool draw=pass==1;
+	x=draw?rowStart:0.0f;
 	for(int bar=0;bar<2;++bar)
 		{
 		bool show=bar==0?state.fill:overlayKind!=0;
@@ -642,10 +658,11 @@ void MetMode::drawLegend(bool linearOutput) const
 			snprintf(text,sizeof(text),"%g",state.fillRange[state.preset][0]);
 		else
 			snprintf(text,sizeof(text),"%g",overlayKind==3?-differenceIntervals*preset.contourInterval:-overlayMax);
-		font->drawString(GLFont::Vector(x,y,0.0f),text);
+		if(draw)
+			font->drawString(GLFont::Vector(x,y,0.0f),text);
 		x+=font->calcStringSize(text)[0]+margin*0.5f;
 		glBegin(GL_QUAD_STRIP);
-		for(int i=0;i<=32;++i)
+		for(int i=0;draw&&i<=32;++i)
 			{
 			int index=i*255/32;
 			glColor4f(toOutput(map[size_t(index)*3],linearOutput),toOutput(map[size_t(index)*3+1],linearOutput),toOutput(map[size_t(index)*3+2],linearOutput),alpha);
@@ -661,7 +678,8 @@ void MetMode::drawLegend(bool linearOutput) const
 			snprintf(text,sizeof(text),"+%g %s sand minus target",differenceIntervals*preset.contourInterval,preset.units());
 		else
 			snprintf(text,sizeof(text),"+%g x1e-5/s %s",overlayMax,overlayKind==4?"vorticity, sand minus target":(overlayKind==2?"convergence (rising air)":"vorticity"));
-		font->drawString(GLFont::Vector(x,y,0.0f),text);
+		if(draw)
+			font->drawString(GLFont::Vector(x,y,0.0f),text);
 		x+=font->calcStringSize(text)[0]+margin*3.0f;
 		}
 	
@@ -684,13 +702,17 @@ void MetMode::drawLegend(bool linearOutput) const
 			glColor4f(1.0f,1.0f,1.0f,alpha);
 			float savedLength=barbLength;
 			const_cast<MetMode*>(this)->barbLength=keyLength;
-			drawBarb(barb,state.dynamics.latitude>=0.0);
+			if(draw)
+				drawBarb(barb,state.dynamics.latitude>=0.0);
 			const_cast<MetMode*>(this)->barbLength=savedLength;
 			x+=keyLength+margin*0.5f;
-			font->drawString(GLFont::Vector(x,y,0.0f),keyLabels[i]);
+			if(draw)
+				font->drawString(GLFont::Vector(x,y,0.0f),keyLabels[i]);
 			x+=font->calcStringSize(keyLabels[i])[0]+margin*1.5f;
 			}
 		}
+	rowStart=-x*0.5f;
+	}
 	
 	if(state.showFrameTime)
 		{

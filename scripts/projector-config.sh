@@ -39,6 +39,9 @@ projector_config() {
 section Vrui
 	section Desktop
 		inhibitScreenSaver true
+		# Vrui's gamma correction makes the stock elevation colors and
+		# water pale; the sandbox's shaders are written for plain output
+		useGammaCorrection false
 		section Window
 			windowFullscreen true
 			outputName $PROJECTOR_OUTPUT
