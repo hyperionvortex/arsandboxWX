@@ -105,3 +105,14 @@ factor of 0.8, so it was not kept. "Ran out of time" means the frame hit
 `waterMaxSteps` (30), which happens after a long frame or in deep, fast
 water. Not measured on a slower card.
 
+Unregistering the rain function while no hand is raining (the block
+upstream has under `#if 0` in `Sandbox::frame`), which lets the water
+table skip two of its seven passes per step, made no measurable
+difference either (0.42 to 0.45 ms per step) and was not kept. Timing
+sections of a step with `glFinish` between them gave 0.06 to 0.09 ms per
+pass, evenly spread, with no single slow part. The lever that works is
+the number of steps: a 480x360 grid took 5.8 to 6.8 ms per frame where
+640x480 took 7.8 to 9.6 ms. Cutting the cost per step would mean doing
+more work per pass or per draw call, which is a restructuring of the
+solver and has not been attempted.
+

@@ -47,7 +47,7 @@ def read_catalogue(file_name=os.path.join(HERE, "catalogue.txt")):
             if not line:
                 continue
             fields = [field.strip() for field in line.split("|")]
-            if len(fields) != 5 or fields[1] not in ("fill", "overlay", "topo", "land") or fields[4] not in ("ship", "hold"):
+            if len(fields) != 5 or fields[1] not in ("fill", "overlay", "topo", "land") or fields[4] not in ("ship", "ship-unchecked", "hold"):
                 raise ValueError("catalogue.txt line %d is malformed" % number)
             entries.append(dict(zip(("name", "layer", "source", "license", "status"), fields)))
     return entries
@@ -101,7 +101,9 @@ def main(argv):
         values, colors = load_source(entry["source"])
         passed, rows = cvd.check(values, colors, 0.5, entry["layer"] in ("overlay", "topo"))
         cvd.report("%s (%s, %s)" % (entry["name"], entry["layer"], entry["source"]), passed, rows)
-        if not passed:
+        if not passed and entry["status"] == "ship-unchecked":
+            print("    exported anyway: listed as not safe for all color vision")
+        elif not passed:
             failed = True
             continue
         if entry["layer"] == "topo":

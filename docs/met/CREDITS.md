@@ -16,6 +16,8 @@ The "checked" column says where the license statement was read.
 
 | Map | Source | License | Checked |
 | --- | --- | --- | --- |
+| `land-plasma`, `land-viridis` | Parts of matplotlib's plasma and viridis (the upper 60% and 65%) | CC0 | As for viridis and plasma |
+| `land-terrain` | The upper 75% of matplotlib 3.6.3's terrain | matplotlib license (BSD-style) | Not on this machine |
 | `viridis`, `plasma` | matplotlib 3.6.3; by Nathaniel J. Smith, Stefan van der Walt, Eric Firing | CC0 | Not on this machine; as stated by the matplotlib project |
 | `cividis` | matplotlib 3.6.3; by Jamie R. Nuñez, Christopher R. Anderton, Ryan S. Renslow | matplotlib license (BSD-style) | Not on this machine |
 | `balance`, `topo` | cmocean 4.0.3; by Kristen M. Thyng and others | MIT | Read in the installed package's `LICENSE.txt` |

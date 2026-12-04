@@ -27,7 +27,8 @@ Changes relative to Augmented Reality Sandbox 5.1 (upstream commit
   elevation range instead of the range of the map it replaces.
 - `seaLevel` moves the zero of the elevation colors, so level sand is
   land instead of shoreline; the default is 3 cm below level sand.
-- A land-only elevation map, `land`, with no sea colors.
+- Three land-only elevation maps with no sea colors: `land-plasma`,
+  `land-terrain`, and `land-viridis`.
 - `waterStats` times the water simulation.
 - Water can be drawn as stock water, plain blue, ocean, lava, or toxic,
   switched while running with `waterColor`; ocean is the default.

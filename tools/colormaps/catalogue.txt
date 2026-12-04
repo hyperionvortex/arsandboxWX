@@ -12,6 +12,9 @@
 #          to take only that part of the map, from 0 to 1), file:<path from the repo root>,
 #          or ramp:<r,g,b>:<r,g,b>
 # status:  ship     exported by make_colormaps.py and checked by the tests
+#          ship-unchecked
+#                   exported although it fails the color-vision check; never
+#                   a default, and listed as such in the documentation
 #          hold     not exported until its license question is settled
 #
 # At most eight maps per layer. Licenses are recorded in docs/met/CREDITS.md.
@@ -23,4 +26,6 @@ sarndbox-height | fill    | file:etc/HeightColorMap.cpt | GPL v2 or later (ARSan
 gray            | fill    | ramp:38,38,38:242,242,242   | GPL v2 or later (this fork) | ship
 balance         | overlay | cmocean:balance             | MIT                         | ship
 topo            | topo    | cmocean:topo                | MIT                         | ship
-land            | land    | cmocean:topo@0.5-1.0        | MIT                         | ship
+land-plasma     | land    | matplotlib:plasma@0.4-1.0   | CC0                         | ship
+land-terrain    | land    | matplotlib:terrain@0.25-1.0 | matplotlib (BSD-style)      | ship-unchecked
+land-viridis    | land    | matplotlib:viridis@0.35-1.0 | CC0                         | ship

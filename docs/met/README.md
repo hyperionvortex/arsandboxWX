@@ -236,7 +236,7 @@ dependency. The shipped set is listed in `tools/colormaps/catalogue.txt`:
 | --- | --- | --- |
 | Height or pressure | viridis (default), cividis, plasma, sarndbox-height, gray | `etc/Met/Colormaps`, cycled by `metColormap next` in the order of `fillColormaps` in `SARndbox.cfg` |
 | Vorticity, convergence | balance | `etc/Met/Colormaps`, chosen by `overlayColormap` |
-| Topography | topo (sea and land), land (land only, so blue on the sand can only be water), plus the stock `etc/HeightColorMap.cpt` | `etc/Met/TopoColormaps`, loaded with the stock command `colorMap Met/TopoColormaps/land.cpt` or from the control panel |
+| Topography | topo (sea and land); land-plasma, land-terrain, and land-viridis (land only, so blue on the sand can only be water); plus the stock `etc/HeightColorMap.cpt` | `etc/Met/TopoColormaps`, loaded with the stock command `colorMap Met/TopoColormaps/land-plasma.cpt` or from the control panel |
 
 Stock SARndbox colors the sand in topography mode only when started
 with `-uhm`; without it the sand is white with contour lines.
@@ -254,6 +254,9 @@ land-and-sea maps, 25 between the points halfway out on each side. The
 limits are a judgment call and the check is a simulation, not a test
 with viewers. Of the maps the build spec names, cmocean's curl fails:
 both its ends are near black (a difference of 6 for a protan viewer).
+`land-terrain` also fails: for a deutan viewer its valley green and its
+mid-level tan differ by only 4. It is shipped because it was asked for,
+marked `ship-unchecked` in the catalogue, and is never a default.
 
 turbo and RdBu, which the build spec also names, are left out: both
 carry Apache-style licenses, and balance covers the blue-to-red role.

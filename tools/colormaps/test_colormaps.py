@@ -63,7 +63,10 @@ for entry in entries:
     else:
         check(values[0] == 0.0 and values[-1] == 1.0, "%s runs from 0 to 1" % entry["name"])
     passed, rows = cvd.check(values, colors, center, entry["layer"] in ("overlay", "topo"))
-    check(passed, "%s passes the color-vision check (weakest end-to-end %.0f)" % (entry["name"], min(row[1] for row in rows)))
+    if entry["status"] == "ship-unchecked":
+        check(not passed, "%s is marked as failing the color-vision check, and does" % entry["name"])
+    else:
+        check(passed, "%s passes the color-vision check (weakest end-to-end %.0f)" % (entry["name"], min(row[1] for row in rows)))
 
 # No stray files:
 for directory in ("Colormaps", "TopoColormaps"):
