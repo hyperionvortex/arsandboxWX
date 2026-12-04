@@ -7,3 +7,6 @@ Make.sh
 .vscode/testdata/
 *.depth
 *.color
+
+# Per-installation calibration
+etc/ProjectorMatrix.dat
