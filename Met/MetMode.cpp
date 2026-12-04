@@ -1427,6 +1427,20 @@ void MetMode::drawBarb(const MetMode::BarbInstance& barb,bool feathersLeft) cons
 			pos+=base+gap*0.15f;
 			}
 		glEnd();
+		
+		/* Outline each pennant at the current line width, so the wide light pass leaves the same border around it as around the feathers: */
+		float outlinePos=0.0f;
+		for(int i=0;i<flags;++i)
+			{
+			float ax=endX-ux*outlinePos,ay=endY-uy*outlinePos;
+			float bx=endX-ux*(outlinePos+base),by=endY-uy*(outlinePos+base);
+			glBegin(GL_LINE_LOOP);
+			glVertex3f(ax,ay,barb.z);
+			glVertex3f(bx+fx*full,by+fy*full,barb.z);
+			glVertex3f(bx,by,barb.z);
+			glEnd();
+			outlinePos+=base+gap*0.15f;
+			}
 		pos+=gap*0.5f;
 		}
 	
