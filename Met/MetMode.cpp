@@ -1386,18 +1386,20 @@ void MetMode::drawBarb(const MetMode::BarbInstance& barb,bool feathersLeft) cons
 	/* Flags: */
 	if(flags>0)
 		{
+		/* A pennant is an isosceles triangle standing on the shaft: one side leans like a feather, the other is its mirror image, so pennants cannot be mistaken for thick feathers: */
+		float base=full*0.34f*2.0f;
 		glBegin(GL_TRIANGLES);
 		for(int i=0;i<flags;++i)
 			{
 			float ax=endX-ux*pos,ay=endY-uy*pos;
-			float bx=endX-ux*(pos+gap*1.2f),by=endY-uy*(pos+gap*1.2f);
+			float bx=endX-ux*(pos+base),by=endY-uy*(pos+base);
 			glVertex3f(ax,ay,barb.z);
-			glVertex3f(ax+fx*full,ay+fy*full,barb.z);
+			glVertex3f(bx+fx*full,by+fy*full,barb.z);
 			glVertex3f(bx,by,barb.z);
-			pos+=gap*1.35f;
+			pos+=base+gap*0.15f;
 			}
 		glEnd();
-		pos+=gap*0.3f;
+		pos+=gap*0.5f;
 		}
 	
 	glBegin(GL_LINES);

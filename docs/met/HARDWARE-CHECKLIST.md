@@ -45,9 +45,11 @@ the sand are the most useful reply.
 
 - [ ] After `CalibrateProjector`, do meteorology colors and contours land
       on the sand where they should, including on steep slopes?
-- [ ] Is the box the right way round? East should be to the right for
-      someone standing at the keypad side. If not, say which way it is;
-      a box orientation setting is not written yet.
+- [x] Is the box the right way round? East should be to the right for
+      someone standing at the keypad side. **Yes on this box.** Which
+      side is near is chosen when the box layout is written
+      (`tools/setup/measure_box.py --near`), so boxes with the camera
+      mounted any of the four ways round are covered.
 - [x] Flat sand sits exactly on the base contour (5520 m or 1000 hPa).
       Does that contour wander distractingly over level sand? **Yes.**
       On sand flattened by hand (0.6 cm standard deviation) the thick
@@ -71,12 +73,16 @@ the sand are the most useful reply.
         (a second derivative amplifies small bumps);
       - which pair should be the default, and whether the choice
         deserves a keypad key.
-- [ ] Can the legend and contour labels be read on sand from the keypad
-      side? Their size is `textHeight` in the configuration.
+- [x] Can the legend and contour labels be read on sand from the keypad
+      side? **The legend is hard to read on sand.** The plan is to mirror
+      the display to a wall monitor, where it reads fine; whether to
+      enlarge it on the sand as well is open.
 - [ ] Are the barbs readable on sand? Their size and line width are
       `barbLength` and `barbLineWidth`.
-- [ ] Record a session of real sand (`record <prefix>`), and copy the
-      `.depth` and `.color` files back for replay tests.
+- [x] Record a session of real sand (`record <prefix>`), and copy the
+      `.depth` and `.color` files back for replay tests. A 12 s
+      recording of two highs and three lows replays with `-f`; it is
+      kept outside the repository (20 MB).
 
 ## Found with the hardware, 3 December 2026
 

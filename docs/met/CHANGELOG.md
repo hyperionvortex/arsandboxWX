@@ -25,6 +25,11 @@ Changes relative to Augmented Reality Sandbox 5.1 (upstream commit
   approximations, with an automatic color-vision check.
 - Stock `colorMap` command: a map loaded while running now uses its own
   elevation range instead of the range of the map it replaces.
+- Wind barb pennants are isosceles triangles standing on the shaft, not
+  thin slanted ones, so 50 kt reads at a glance.
+- Setup tools for a real box: `GrabDepthFrames`, `measure_box.py`,
+  `calibrate-projector.sh`, and `run-met-sandbox.sh --projector`; see
+  `CALIBRATION.md`.
 - Challenge mode: target files, a prep script that makes them and their
   printable maps from an idealized pattern or a GFS field, scoring on
   height and vorticity, dashed target contours, and difference maps.
