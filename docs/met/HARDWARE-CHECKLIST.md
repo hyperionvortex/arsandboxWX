@@ -86,6 +86,19 @@ the sand are the most useful reply.
 
 ## Found with the hardware, 3 December 2026
 
+- Five raw depth recordings of real sand were made on 4 December for
+  work away from the box: flattened sand, a trough and ridge, the
+  steepest features the box allows, hands moving in the box, and a
+  spread hand making rain. They replay with `-f`, are about 250 MB in
+  all, and are kept outside the repository with the box layout and
+  projector calibration they were made with.
+- A hand or arm held still over the sand for about a third of a second
+  is accepted by the stock filter as terrain, and shows in meteorology
+  mode as a narrow high with packed contours.
+- The spread-hand rain gesture works in topography mode.
+- Ordinary sculpting gives winds of 50 to over 100 kt, and the steepest
+  features 150 to 200 kt, the cap. The vertical scale is generous.
+
 - The camera's view (117 cm by 91 cm at the sand) only just holds the
   box: the tightest corners have under 2 cm of margin.
 - The sand area measures 100 cm wide at the near side and 105 cm at the
@@ -101,9 +114,9 @@ the sand are the most useful reply.
 
 ## M6: challenge mode (needs sand, projector, a printer)
 
-- [ ] Measure how far below the base plane the sand can be dug and how
-      high a ridge is practical, and use them as `--max-dig` and
-      `--max-ridge` (the defaults, 8 and 10 cm, are guesses).
+- [x] Measure how far below the base plane the sand can be dug and how
+      high a ridge is practical. **Floor 10.2 cm below level sand;
+      tallest pile 15.9 cm above.** The defaults are now 10 and 12 cm.
 - [ ] Print `etc/Met/Targets/example-low-and-high-contours.pdf` at 100%.
       The box outline should measure 20.0 cm by 15.0 cm, and the 500 km
       bar 3.33 cm.

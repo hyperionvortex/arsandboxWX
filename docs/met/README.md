@@ -195,8 +195,10 @@ every option; `--preset surface` makes a sea-level pressure target and
 `--large-print` a large-print map.
 
 - **Sand limits.** The script reports the deepest dig and highest ridge
-  each target needs, and stops if they exceed `--max-dig` (default 8 cm)
-  or `--max-ridge` (default 10 cm). `--rescale` shrinks the pattern to
+  each target needs, and stops if they exceed `--max-dig` (default 10 cm)
+  or `--max-ridge` (default 12 cm). On the box this was developed on,
+  the floor is 10.2 cm below level sand and the tallest pile reached
+  15.9 cm. `--rescale` shrinks the pattern to
   fit instead and says by how much. Set the two limits to the real box.
 - **Sand is conserved.** Level sand stands for the target's own average,
   rounded to a contour, and that value is printed on the map. A fixed

@@ -92,13 +92,13 @@ if isinstance(result, dict):
         pass
 
 # Targets the sand cannot reach:
-message = run(os.path.join(work, "deep"), "--no-pdf", "--feature", "low:0,0,720,400")
+message = run(os.path.join(work, "deep"), "--no-pdf", "--feature", "low:0,0,900,400")
 check(isinstance(message, str) and "digging" in message and "--rescale" in message, "a low deeper than the sand stops with a clear message")
 check(not os.path.exists(os.path.join(work, "deep.mst")), "and writes no target file")
 message = run(os.path.join(work, "tall"), "--no-pdf", "--feature", "high:0,0,900,300")
 check(isinstance(message, str) and "ridge" in message, "a ridge taller than practical stops too")
-result = run(os.path.join(work, "deep"), "--no-pdf", "--feature", "low:0,0,720,400", "--rescale")
-check(isinstance(result, dict) and result["factor"] < 1.0 and result["dig"] <= 8.0 + 1e-6 and any("shrunk" in n for n in result["notes"]), "--rescale shrinks it to fit and says by how much")
+result = run(os.path.join(work, "deep"), "--no-pdf", "--feature", "low:0,0,900,400", "--rescale")
+check(isinstance(result, dict) and result["factor"] < 1.0 and result["dig"] <= 10.0 + 1e-6 and any("shrunk" in n for n in result["notes"]), "--rescale shrinks it to fit and says by how much")
 result = run(os.path.join(work, "shallowbox"), "--no-pdf", "--max-dig", "3", *pattern)
 check(isinstance(result, str), "--max-dig sets the limit for a shallower box")
 
