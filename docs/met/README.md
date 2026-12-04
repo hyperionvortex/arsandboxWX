@@ -116,6 +116,25 @@ Every setting is in the `Met` section of `etc/SARndbox.cfg`, with a
 comment. The values shown there are the built-in defaults. Distances are
 in km of map distance; the box's long side stands for `mapWidth` km.
 
+## Slower computers
+
+Meteorology mode is light: the fields are computed on the CPU on a
+160x120 grid. Topography mode's water simulation is the heavy part, and
+three settings in `etc/SARndbox.cfg` trade its cost against quality:
+
+| Setting | Default | Effect |
+| --- | --- | --- |
+| `waterTableSize` (or `-wts` on the command line) | (640, 480) | The water grid. Cost falls steeply with size, since a smaller grid has fewer cells and also needs fewer steps per frame. On an RTX 3060, (480, 360) took about half the time and (320, 240) about a quarter, with coarser water |
+| `waterStepInterval` in section `Met` | 16 | How often the simulation re-measures its stable step size. 16 is about 1.3 times faster than stock (1) at the default grid and up to 1.8 times at smaller ones, with the same water to within 0.01 cm |
+| `waterMaxSteps` | 30 | Most simulation steps per frame. "Ran out of time" in the terminal means deep water hit this limit and ran in slow motion for a frame |
+
+To see what a setting does on a given machine, start the sandbox, send
+`waterStats on`, make it rain, and read the per-second summary in the
+terminal: steps and milliseconds per frame, and how many frames fell
+behind. `waterCompare 16 0.9` checks that the faster stepping gives the
+same water on that machine. None of this has been measured on anything
+slower than an RTX 3060.
+
 ## How it works
 
 - **Fields are computed on the CPU.** A background thread resamples each
