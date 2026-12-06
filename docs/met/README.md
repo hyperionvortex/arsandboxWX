@@ -94,6 +94,7 @@ toggle.
 | `fillRange <low> <high>` | Field values at the two ends of the fill colormap |
 | `smoothing <km> <km>` | Smoothing widths for contours and wind, and for vorticity and convergence |
 | `barbSpacing <km>` | Distance between wind barbs |
+| `labelSize <cm>\|up\|down` | Height of contour and isotherm labels; the start-up value is `labelHeight` in `SARndbox.cfg` |
 | `reset` | Back to the configured defaults, keeping the mode and preset |
 | `pause [on\|off]` | Freeze or release the sand reading |
 | `seaLevel <cm>\|up\|down` | Topography mode: where the elevation colors put sea level, in cm relative to level sand. Stock puts it at level sand, which turns every valley blue; the start-up value is `seaLevel` in `SARndbox.cfg` (-3). Water still pools wherever the sand is low |

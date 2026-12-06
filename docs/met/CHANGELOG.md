@@ -40,6 +40,8 @@ Changes relative to Augmented Reality Sandbox 5.1 (upstream commit
 - `rain` and `drain` commands, hold-to-rain buttons on the control
   panel, and a `hold` option for keypad keys, so topography mode needs
   no Vrui tool binding.
+- Contour labels are larger (1.9 cm, was 1.4) and adjustable while
+  running with `labelSize`.
 - Challenge prep: five lesson patterns (`--lesson`: neutral, positively
   and negatively tilted troughs, foldover and bent-back ridges), curved
   trough and ridge axes, and idealized patterns centered on level sand.

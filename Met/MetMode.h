@@ -191,6 +191,7 @@ class MetMode:public GLObject
 	float contourWidth,baseContourWidth; // Line widths in pixels
 	float barbLength,barbLineWidth; // Barb shaft length in cm and line width in pixels
 	float markerHeight,textHeight; // Height of the H and L letters and of other text, in cm
+	float labelHeight; // Height of contour and isotherm labels in cm; adjustable while running
 	float labelSpacing; // Minimum distance between contour labels in cm
 	int extremaRadius; // Search radius for highs and lows in grid cells
 	double markerProminence; // Amount, in contour intervals, by which a high or low must stand out

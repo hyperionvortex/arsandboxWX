@@ -111,6 +111,7 @@ class Panel(Gtk.Window):
         self.cross_angle = Gtk.Label(xalign=0)
         box.pack_start(self.cross_angle, False, False, 0)
         self.barb_spacing = self.spin_row(box, "Barb spacing (km)", 50, 1000, 50, lambda v: "barbSpacing %g" % v)
+        self.label_size = self.spin_row(box, "Contour label size (cm)", 0.8, 4.0, 0.2, lambda v: "labelSize %g" % v)
 
         # Display
         box = self.group(right, "Display")
@@ -392,6 +393,7 @@ class Panel(Gtk.Window):
                 (self.latitude, "latitude", 0),
                 (self.friction_angle, "frictionAngle", 0),
                 (self.barb_spacing, "barbSpacing", 0),
+                (self.label_size, "labelSize", 0),
                 (self.contour_interval, "contourInterval", 0),
                 (self.fill_min, "fillRange", 0),
                 (self.fill_max, "fillRange", 1),

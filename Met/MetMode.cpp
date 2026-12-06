@@ -758,7 +758,7 @@ void MetMode::drawTemperatureLabels(void) const
 	float band=float(borderWidth/mapWidth*boxSize[0]);
 	int column=int(double(gridSize[0])*(borderWidth/mapWidth)*1.6);
 	float x=float((double(column)+0.5)/double(gridSize[0])*boxSize[0]-boxSize[0]*0.5);
-	font->setTextHeight(textHeight*0.9f);
+	font->setTextHeight(labelHeight);
 	font->setHAlignment(GLFont::Center);
 	font->setVAlignment(GLFont::VCenter);
 	font->setBackgroundColor(GLFont::Color(0.0f,0.0f,0.0f,alpha));
@@ -907,6 +907,7 @@ void MetMode::writeStatus(void)
 	status<<"colormap "<<colormapNames[size_t(state.colormap)]<<std::endl;
 	status<<"smoothing "<<state.sigma1<<' '<<state.sigma2<<std::endl;
 	status<<"barbSpacing "<<state.barbSpacing<<std::endl;
+	status<<"labelSize "<<labelHeight<<std::endl;
 	status<<"frameTimeMs "<<lastFrameTime*1000.0<<std::endl;
 	status<<extraStatus;
 	status<<"target "<<(haveTarget?target.name:std::string("none"))<<std::endl;
@@ -1021,6 +1022,7 @@ MetMode::MetMode(const Misc::ConfigurationFileSection& cfg,const std::string& co
 	barbLineWidth=cfg.retrieveValue<float>("./barbLineWidth",2.0f);
 	markerHeight=cfg.retrieveValue<float>("./markerHeight",4.0f);
 	textHeight=cfg.retrieveValue<float>("./textHeight",1.6f);
+	labelHeight=cfg.retrieveValue<float>("./labelHeight",1.9f);
 	labelSpacing=cfg.retrieveValue<float>("./labelSpacing",12.0f);
 	extremaRadius=cfg.retrieveValue<int>("./markerSearchRadius",20);
 	markerProminence=cfg.retrieveValue<double>("./markerProminence",0.5);
@@ -1480,6 +1482,17 @@ bool MetMode::command(const std::vector<std::string>& tokens)
 		else
 			ok=false;
 		}
+	else if(is(c,"labelSize")&&tokens.size()==2)
+		{
+		/* Height of contour and isotherm labels in cm of sand: */
+		if(is(tokens[1],"up"))
+			labelHeight+=0.2f;
+		else if(is(tokens[1],"down"))
+			labelHeight-=0.2f;
+		else
+			labelHeight=float(atof(tokens[1].c_str()));
+		labelHeight=labelHeight<0.8f?0.8f:(labelHeight>4.0f?4.0f:labelHeight);
+		}
 	else if(is(c,"barbSpacing")&&tokens.size()==2&&atof(tokens[1].c_str())>0.0)
 		{
 		state.barbSpacing=atof(tokens[1].c_str());
@@ -1831,7 +1844,7 @@ void MetMode::render(const PTransform& projectionModelview,GLContextData& contex
 	if(haveResult&&labelOpacity.current>0.0f)
 		{
 		/* Contour labels, so students matching a printed map know which line is which: */
-		font->setTextHeight(textHeight*0.9f);
+		font->setTextHeight(labelHeight);
 		font->setHAlignment(GLFont::Center);
 		font->setVAlignment(GLFont::VCenter);
 		GLfloat alpha=labelOpacity.current*brightness.current;
