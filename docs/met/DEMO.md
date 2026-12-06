@@ -50,7 +50,7 @@ the barbs show the wind that balances the slope.
 | N | Convergence shading | Blank for geostrophic wind aloft. Press A for gradient wind: converging upstream of a trough, diverging downstream. At the surface, friction adds convergence into lows |
 | B | Wind barbs on / off | |
 | H | H and L markers on / off | |
-| L | Contour labels on / off | |
+| L | Contour labels: off, small, large | |
 | F | Color fill on / off | |
 | K | Next colormap | Works in both modes |
 | I | Next contour interval | |

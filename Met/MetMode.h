@@ -71,6 +71,7 @@ class MetMode:public GLObject
 		double barbSpacing; // Distance between wind barbs in km of map distance
 		int temperature; // The fixed temperature field drawn as dashed isotherms: 0 none, 1 an even north-south gradient, 2 a front
 		bool advection; // The overlay shades temperature advection
+		bool labelsLarge; // Contour labels use the large size
 		bool shadeSpeed; // The color fill shows wind speed instead of the field itself
 		bool targetContours; // Challenge: the target's contours are drawn dashed (the hint, and the reveal)
 		int difference; // Challenge: shaded sand-minus-target map: 0 off, 1 height or pressure, 2 vorticity
@@ -191,7 +192,7 @@ class MetMode:public GLObject
 	float contourWidth,baseContourWidth; // Line widths in pixels
 	float barbLength,barbLineWidth; // Barb shaft length in cm and line width in pixels
 	float markerHeight,textHeight; // Height of the H and L letters and of other text, in cm
-	float labelHeight; // Height of contour and isotherm labels in cm; adjustable while running
+	float labelHeights[2]; // Height of contour and isotherm labels in cm, for the small and the large setting
 	float labelSpacing; // Minimum distance between contour labels in cm
 	int extremaRadius; // Search radius for highs and lows in grid cells
 	double markerProminence; // Amount, in contour intervals, by which a high or low must stand out

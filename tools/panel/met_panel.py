@@ -28,7 +28,6 @@ LAYERS = [
     ("contours", "contours", "Contours", "c"),
     ("barbs", "barbs", "Wind barbs", "b"),
     ("markers", "markers", "H and L markers", "h"),
-    ("labels", "labels", "Contour labels", "l"),
     ("vorticity", "vorticity", "Vorticity", "v"),
     ("convergence", "convergence", "Convergence", "n"),
     ("legend", "legend", "Legend", "g"),
@@ -44,6 +43,7 @@ SHORTCUTS = {
     "r": ("friction toggle", "Friction on / off"),
     "k": ("colors next", "Next colormap (either mode)"),
     "a": ("balance toggle", "Geostrophic / Gradient wind"),
+    "l": ("labels next", "Contour labels: off / small / large"),
     "j": ("advection toggle", "Temperature advection shading"),
     "w": ("shading toggle", "Shade height / wind speed"),
     "i": ("metContourInterval next", "Next contour interval"),
@@ -92,6 +92,8 @@ class Panel(Gtk.Window):
             check.connect("toggled", self.on_switch, command)
             box.pack_start(check, False, False, 0)
             self.layer_checks[key] = check
+        box.pack_start(Gtk.Label(label="Contour labels   [L]", xalign=0), False, False, 0)
+        self.label_size = self.radio_row(box, [("off", "Off"), ("small", "Small"), ("large", "Large")], lambda v: "labels " + v)
 
         # Dynamics
         box = self.group(right, "Dynamics")
@@ -111,7 +113,6 @@ class Panel(Gtk.Window):
         self.cross_angle = Gtk.Label(xalign=0)
         box.pack_start(self.cross_angle, False, False, 0)
         self.barb_spacing = self.spin_row(box, "Barb spacing (km)", 50, 1000, 50, lambda v: "barbSpacing %g" % v)
-        self.label_size = self.spin_row(box, "Contour label size (cm)", 0.8, 4.0, 0.2, lambda v: "labelSize %g" % v)
 
         # Display
         box = self.group(right, "Display")
@@ -379,6 +380,8 @@ class Panel(Gtk.Window):
             if status.get("temperature") in self.temperature:
                 self.temperature[status["temperature"]].set_active(True)
             self.advection.set_active(on("advection"))
+            if status.get("labelSize") in self.label_size:
+                self.label_size[status["labelSize"]].set_active(True)
             if status.get("balance") in self.balance:
                 self.balance[status["balance"]].set_active(True)
             if status.get("shading") in self.shading:
@@ -393,7 +396,6 @@ class Panel(Gtk.Window):
                 (self.latitude, "latitude", 0),
                 (self.friction_angle, "frictionAngle", 0),
                 (self.barb_spacing, "barbSpacing", 0),
-                (self.label_size, "labelSize", 0),
                 (self.contour_interval, "contourInterval", 0),
                 (self.fill_min, "fillRange", 0),
                 (self.fill_max, "fillRange", 1),
