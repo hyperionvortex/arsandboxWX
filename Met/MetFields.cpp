@@ -275,6 +275,25 @@ Wind calcWind(double gradX,double gradY,double curvature,const Preset& preset,co
 	return result;
 	}
 
+void calcTemperatureAdvection(const Fields& fields,const Preset& preset,const Dynamics& dynamics,const Grid& temperature,Grid& advection)
+	{
+	int w=fields.gradX.width,h=fields.gradX.height;
+	advection.resize(w,h);
+	for(int y=0;y<h;++y)
+		for(int x=0;x<w;++x)
+			{
+			/* The temperature gradient by centered differences, one-sided at the edges: */
+			int xm=x>0?x-1:x,xp=x<w-1?x+1:x;
+			int ym=y>0?y-1:y,yp=y<h-1?y+1:y;
+			double tx=(double(temperature(xp,y))-double(temperature(xm,y)))/(double(xp-xm>0?xp-xm:1)*fields.cellSize);
+			double ty=(double(temperature(x,yp))-double(temperature(x,ym)))/(double(yp-ym>0?yp-ym:1)*fields.cellSize);
+			
+			/* The wind the barbs show, from the field smoothed at the first width: */
+			Wind wind=calcWind(fields.gradX(x,y),fields.gradY(x,y),fields.curvature(x,y),preset,dynamics);
+			advection(x,y)=float(-(wind.u*tx+wind.v*ty));
+			}
+	}
+
 void calcDivergence(const Fields& fields,const Preset& preset,const Dynamics& dynamics,Grid& divergence)
 	{
 	/* The wind on the grid, from the more strongly smoothed field: */

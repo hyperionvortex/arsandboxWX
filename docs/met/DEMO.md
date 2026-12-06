@@ -91,7 +91,29 @@ A good sequence: build a ridge with a valley beside it, rain on the
 ridge with a hand, watch the water run to the valley, then switch the
 liquid to Lava.
 
-## 5. Challenge mode (optional)
+## 5. Temperature advection exercise (optional)
+
+In the panel's "Temperature advection" section, press **Set up the
+exercise**. The sand becomes the 850 hPa height surface, dashed lines
+show a fixed temperature field (cold to the north, labelled along the
+left side), and the shading shows temperature advection: red where the
+wind is bringing warmer air, blue where it brings colder air.
+
+- Ask students to build a trough and predict where it will warm and
+  cool. Cold advection appears behind the trough, warm ahead of it.
+- Flatten the sand: the wind runs along the isotherms and the shading
+  fades.
+- Switch the temperature field to **Front** to concentrate the gradient
+  in a band across the middle.
+- The isotherms never move: the shading is the advection right now, not
+  a forecast.
+- Friction does nothing at 850 hPa here. That is an assumption of the
+  sandbox, made so the exercise has one less thing to argue about.
+
+Press **0** (reset), then pick 500 hPa in the Mode section, to leave the
+exercise.
+
+## 6. Challenge mode (optional)
 
 In meteorology mode, in the panel's Challenge section:
 

@@ -44,6 +44,7 @@ SHORTCUTS = {
     "r": ("friction toggle", "Friction on / off"),
     "k": ("colors next", "Next colormap (either mode)"),
     "a": ("balance toggle", "Geostrophic / Gradient wind"),
+    "j": ("advection toggle", "Temperature advection shading"),
     "w": ("shading toggle", "Shade height / wind speed"),
     "i": ("metContourInterval next", "Next contour interval"),
     "z": ("pause", "Freeze / release sand reading"),
@@ -81,7 +82,7 @@ class Panel(Gtk.Window):
         # Mode
         box = self.group(left, "Mode")
         self.mode = self.radio_row(box, [("topo", "Topography"), ("met", "Meteorology")], lambda v: "mode " + v)
-        self.preset = self.radio_row(box, [("upper", "Upper air (500 hPa)"), ("surface", "Surface")], lambda v: "preset " + v)
+        self.preset = self.radio_row(box, [("upper", "500 hPa"), ("850", "850 hPa"), ("surface", "Surface")], lambda v: "preset " + v)
 
         # Layers
         box = self.group(left, "Layers")
@@ -134,6 +135,17 @@ class Panel(Gtk.Window):
         button = Gtk.Button(label="Apply smoothing")
         button.connect("clicked", lambda b: self.send("smoothing %g %g" % (self.sigma1.get_value(), self.sigma2.get_value())))
         box.pack_start(button, False, False, 0)
+
+        # Temperature advection exercise
+        box = self.group(right, "Temperature advection")
+        button = Gtk.Button(label="Set up the exercise (850 hPa, isotherms, advection)")
+        button.connect("clicked", lambda b: self.send("advectionExercise"))
+        box.pack_start(button, False, False, 0)
+        box.pack_start(Gtk.Label(label="Fixed temperature field, drawn as dashed isotherms", xalign=0), False, False, 0)
+        self.temperature = self.radio_row(box, [("off", "None"), ("gradient", "North-south gradient"), ("front", "Front")], lambda v: "temperature " + v)
+        self.advection = Gtk.CheckButton(label="Shade temperature advection   [J]")
+        self.advection.connect("toggled", self.on_switch, "advection")
+        box.pack_start(self.advection, False, False, 0)
 
         # Challenge
         box = self.group(right, "Challenge")
@@ -363,6 +375,9 @@ class Panel(Gtk.Window):
                 check.set_active(on(key))
             for frame, mode in self.mode_frames:
                 frame.set_visible(mode is None or mode == status.get("mode"))
+            if status.get("temperature") in self.temperature:
+                self.temperature[status["temperature"]].set_active(True)
+            self.advection.set_active(on("advection"))
             if status.get("balance") in self.balance:
                 self.balance[status["balance"]].set_active(True)
             if status.get("shading") in self.shading:

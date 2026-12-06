@@ -247,7 +247,23 @@ int MetMode::wantedOverlayKind(void) const
 	{
 	if(haveTarget&&state.difference!=0)
 		return state.difference==1?3:4;
+	if(state.advection&&state.temperature!=0)
+		return 5;
 	return state.vorticity?1:(state.convergence?2:0);
+	}
+
+void MetMode::buildTemperature(void)
+	{
+	/* Temperature falls toward the north: evenly, or mostly across a front through the middle of the box. It is 0 degrees C at the box center either way: */
+	temperatureGrid.resize(gridSize[0],gridSize[1]);
+	double cellKm=mapWidth/double(gridSize[0]);
+	for(int y=0;y<gridSize[1];++y)
+		{
+		double north=(double(y)+0.5-double(gridSize[1])*0.5)*cellKm;
+		double t=state.temperature==2?-0.5*frontContrast*tanh(north/frontWidth)-temperatureGradient*0.25*north/1000.0:-temperatureGradient*north/1000.0;
+		for(int x=0;x<gridSize[0];++x)
+			temperatureGrid(x,y)=float(t);
+		}
 	}
 
 void MetMode::updateTargetFields(void)
@@ -468,7 +484,7 @@ void MetMode::updateTargets(void)
 	{
 	fillOpacity.target=state.fill?1.0f:0.0f;
 	overlayOpacity.target=(overlayKind!=0&&overlayKind==wantedOverlayKind())?0.85f:0.0f; // A change of overlay fades out first; frame() then swaps and fades back in
-	targetOpacity.target=haveTarget&&state.targetContours?1.0f:0.0f;
+	targetOpacity.target=(haveTarget&&state.targetContours)||state.temperature!=0?1.0f:0.0f; // The dashed layer shows the fixed temperature field when there is one
 	challengeOpacity.target=haveTarget&&(state.legend||state.showScore)?1.0f:0.0f;
 	contourOpacity.target=state.contours?1.0f:0.0f;
 	barbOpacity.target=state.barbs?1.0f:0.0f;
@@ -616,8 +632,8 @@ void MetMode::drawLegend(bool linearOutput) const
 	{
 	bool draw=pass==1;
 	x=draw?rowStart:0.0f;
-	if(state.preset==0)
-		snprintf(text,sizeof(text),"Upper air: 500 hPa height, contours every %g m",preset.contourInterval);
+	if(preset.kind==Preset::UpperAir)
+		snprintf(text,sizeof(text),"%g hPa height, contours every %g m",preset.level,preset.contourInterval);
 	else
 		snprintf(text,sizeof(text),"Surface: sea-level pressure, contours every %g hPa",preset.contourInterval);
 	if(draw)
@@ -631,7 +647,9 @@ void MetMode::drawLegend(bool linearOutput) const
 	else
 		snprintf(dynamics,sizeof(dynamics),"Coriolis ON  %g %s",fabs(lat),lat>0.0?"N":(lat<0.0?"S":""));
 	const char* balance=state.dynamics.gradient?"Gradient wind":"Geostrophic wind";
-	if(state.dynamics.friction&&!preset.frictionApplies())
+	if(state.temperature!=0)
+		snprintf(text,sizeof(text),"%s   %s   Dashed: temperature every %g C, fixed in place",balance,dynamics,isothermInterval);
+	else if(state.dynamics.friction&&!preset.frictionApplies())
 		snprintf(text,sizeof(text),"%s   %s   Friction ON: no effect aloft",balance,dynamics);
 	else if(state.dynamics.r(preset.frictionApplies())>0.0)
 		snprintf(text,sizeof(text),"%s   %s   Friction %s: wind crosses contours at %.0f deg",balance,dynamics,state.dynamics.friction?"ON":"(minimum)",state.dynamics.crossAngle(preset.frictionApplies()));
@@ -662,7 +680,7 @@ void MetMode::drawLegend(bool linearOutput) const
 		else if(bar==0)
 			snprintf(text,sizeof(text),"%g",state.fillRange[state.preset][0]);
 		else
-			snprintf(text,sizeof(text),"%g",overlayKind==3?-differenceIntervals*preset.contourInterval:-overlayMax);
+			snprintf(text,sizeof(text),"%g",overlayKind==3?-differenceIntervals*preset.contourInterval:(overlayKind==5?-advectionMax:-overlayMax));
 		if(draw)
 			font->drawString(GLFont::Vector(x,y,0.0f),text);
 		x+=font->calcStringSize(text)[0]+margin*0.5f;
@@ -683,6 +701,8 @@ void MetMode::drawLegend(bool linearOutput) const
 			snprintf(text,sizeof(text),"%g %s",state.fillRange[state.preset][1],preset.units());
 		else if(overlayKind==3)
 			snprintf(text,sizeof(text),"+%g %s sand minus target",differenceIntervals*preset.contourInterval,preset.units());
+		else if(overlayKind==5)
+			snprintf(text,sizeof(text),"+%g C/day temperature advection now (red: warming)",advectionMax);
 		else
 			snprintf(text,sizeof(text),"+%g x1e-5/s %s",overlayMax,overlayKind==4?"vorticity, sand minus target":(overlayKind==2?(preset.frictionApplies()?"convergence (rising air)":"convergence"):"vorticity"));
 		if(draw)
@@ -726,6 +746,36 @@ void MetMode::drawLegend(bool linearOutput) const
 		snprintf(text,sizeof(text),"%.1f ms",lastFrameTime*1000.0);
 		font->setHAlignment(GLFont::Right);
 		font->drawString(GLFont::Vector(-left-margin,y,0.0f),text);
+		}
+	}
+
+void MetMode::drawTemperatureLabels(void) const
+	{
+	/* The isotherms run east-west, so one label per line just inside the west border band names them all: */
+	if(temperatureGrid.values.empty())
+		return;
+	GLfloat alpha=targetOpacity.current*brightness.current;
+	float band=float(borderWidth/mapWidth*boxSize[0]);
+	int column=int(double(gridSize[0])*(borderWidth/mapWidth)*1.6);
+	float x=float((double(column)+0.5)/double(gridSize[0])*boxSize[0]-boxSize[0]*0.5);
+	font->setTextHeight(textHeight*0.9f);
+	font->setHAlignment(GLFont::Center);
+	font->setVAlignment(GLFont::VCenter);
+	font->setBackgroundColor(GLFont::Color(0.0f,0.0f,0.0f,alpha));
+	font->setForegroundColor(GLFont::Color(1.0f,1.0f,1.0f,alpha));
+	for(int y=0;y+1<gridSize[1];++y)
+		{
+		/* Label wherever the temperature crosses a multiple of the isotherm interval between this row and the next: */
+		double t0=double(temperatureGrid(column,y))/isothermInterval,t1=double(temperatureGrid(column,y+1))/isothermInterval;
+		double level=floor(t0>t1?t0:t1);
+		if(level<(t0<t1?t0:t1)||t0==t1)
+			continue;
+		float fy=float((double(y)+0.5+(level-t0)/(t1-t0))/double(gridSize[1])*boxSize[1]-boxSize[1]*0.5);
+		if(fy<float(-boxSize[1]*0.5)+band*1.3f||fy>float(boxSize[1]*0.5)-band*1.3f)
+			continue; // Keep clear of the legend and the far strip
+		char text[32];
+		snprintf(text,sizeof(text),"%+g C",level*isothermInterval);
+		font->drawString(GLFont::Vector(x,fy,0.0f),text);
 		}
 	}
 
@@ -829,7 +879,9 @@ void MetMode::writeStatus(void)
 	std::ofstream status(tempName.c_str());
 	const Preset& preset=state.presets[state.preset];
 	status<<"mode "<<(state.active?"met":"topo")<<std::endl;
-	status<<"preset "<<(state.preset==0?"upper":"surface")<<std::endl;
+	status<<"preset "<<(state.preset==0?"upper":(state.preset==1?"surface":"850"))<<std::endl;
+	status<<"temperature "<<(state.temperature==0?"off":(state.temperature==1?"gradient":"front"))<<std::endl;
+	status<<"advection "<<(state.advection?"on":"off")<<std::endl;
 	status<<"units "<<preset.units()<<std::endl;
 	status<<"refValue "<<preset.refValue<<std::endl;
 	status<<"scalePerCm "<<preset.scalePerCm<<std::endl;
@@ -902,13 +954,29 @@ MetMode::MetMode(const Misc::ConfigurationFileSection& cfg,const std::string& co
 	mapWidth=cfg.retrieveValue<double>("./mapWidth",3000.0);
 	
 	state.active=cfg.retrieveValue<bool>("./startInMetMode",false);
-	state.preset=is(cfg.retrieveValue<std::string>("./preset","upper"),"surface")?1:0;
+	{
+	std::string presetName=cfg.retrieveValue<std::string>("./preset","upper");
+	state.preset=is(presetName,"surface")?1:(is(presetName,"850")?2:0);
+	}
 	state.presets[0]=Preset::upperAir();
 	state.presets[0].refValue=cfg.retrieveValue<double>("./upperAirBaseValue",5520.0);
 	state.presets[0].scalePerCm=cfg.retrieveValue<double>("./upperAirScale",48.0);
 	state.presets[0].contourInterval=cfg.retrieveValue<double>("./upperAirContourInterval",60.0);
 	state.fillRange[0][0]=cfg.retrieveValue<double>("./upperAirFillMin",5040.0);
 	state.fillRange[0][1]=cfg.retrieveValue<double>("./upperAirFillMax",6000.0);
+	state.presets[2]=Preset::lowerAir();
+	state.presets[2].refValue=cfg.retrieveValue<double>("./lowerAirBaseValue",1500.0);
+	state.presets[2].scalePerCm=cfg.retrieveValue<double>("./lowerAirScale",15.0);
+	state.presets[2].contourInterval=cfg.retrieveValue<double>("./lowerAirContourInterval",30.0);
+	state.fillRange[2][0]=cfg.retrieveValue<double>("./lowerAirFillMin",1350.0);
+	state.fillRange[2][1]=cfg.retrieveValue<double>("./lowerAirFillMax",1650.0);
+	state.temperature=0;
+	state.advection=false;
+	temperatureGradient=cfg.retrieveValue<double>("./temperatureGradient",8.0);
+	frontContrast=cfg.retrieveValue<double>("./frontContrast",8.0);
+	frontWidth=cfg.retrieveValue<double>("./frontWidth",300.0);
+	isothermInterval=cfg.retrieveValue<double>("./isothermInterval",2.0);
+	advectionMax=cfg.retrieveValue<double>("./advectionMax",20.0);
 	state.presets[1]=Preset::surface();
 	state.presets[1].refValue=cfg.retrieveValue<double>("./surfaceBaseValue",1000.0);
 	state.presets[1].scalePerCm=cfg.retrieveValue<double>("./surfaceScale",3.2);
@@ -1234,11 +1302,13 @@ bool MetMode::command(const std::vector<std::string>& tokens)
 		{
 		int newPreset=state.preset;
 		if(tokens.size()==1||is(tokens[1],"toggle"))
-			newPreset=1-state.preset;
-		else if(is(tokens[1],"upper"))
+			newPreset=state.preset==0?1:0; // Between 500 hPa and the surface; 850 hPa is chosen by name
+		else if(is(tokens[1],"upper")||is(tokens[1],"500"))
 			newPreset=0;
 		else if(is(tokens[1],"surface"))
 			newPreset=1;
+		else if(is(tokens[1],"850"))
+			newPreset=2;
 		else
 			ok=false;
 		if(ok&&newPreset!=state.preset)
@@ -1297,13 +1367,61 @@ bool MetMode::command(const std::vector<std::string>& tokens)
 		/* Vorticity and convergence share one overlay, so switching one on switches the other off: */
 		ok=setSwitch(state.vorticity,tokens);
 		if(state.vorticity)
-			state.convergence=false;
+			state.convergence=state.advection=false;
+		}
+	else if(is(c,"temperature")&&tokens.size()==2)
+		{
+		/* The fixed temperature field: */
+		if(is(tokens[1],"off"))
+			state.temperature=0;
+		else if(is(tokens[1],"gradient"))
+			state.temperature=1;
+		else if(is(tokens[1],"front"))
+			state.temperature=2;
+		else if(is(tokens[1],"next"))
+			state.temperature=(state.temperature+1)%3;
+		else
+			ok=false;
+		buildTemperature();
+		if(state.temperature==0)
+			state.advection=false;
+		}
+	else if(is(c,"advection"))
+		{
+		/* Temperature advection uses the overlay, and needs a temperature field: */
+		ok=setSwitch(state.advection,tokens);
+		if(state.advection)
+			{
+			state.vorticity=state.convergence=false;
+			if(state.temperature==0)
+				{
+				state.temperature=1;
+				buildTemperature();
+				}
+			}
+		}
+	else if(is(c,"advectionExercise"))
+		{
+		/* Everything for the exercise at once: 850 hPa heights, the temperature gradient as dashed isotherms, advection shaded, no color fill: */
+		state.temperature=1;
+		buildTemperature();
+		state.advection=true;
+		state.vorticity=state.convergence=false;
+		state.fill=false;
+		state.shadeSpeed=false;
+		state.contours=state.barbs=true;
+		if(state.preset!=2)
+			{
+			pendingAction=1;
+			pendingPreset=2;
+			brightness.target=0.0f;
+			}
 		}
 	else if(is(c,"convergence"))
 		{
 		ok=setSwitch(state.convergence,tokens);
 		if(state.convergence)
-			state.vorticity=false;
+			state.vorticity=state.advection=false;
 		}
 	else if(is(c,"frameTime"))
 		ok=setSwitch(state.showFrameTime,tokens);
@@ -1589,11 +1707,17 @@ void MetMode::render(const PTransform& projectionModelview,GLContextData& contex
 		Grid divergence;
 		if(overlayKind==2)
 			calcDivergence(fields,preset,state.dynamics,divergence);
+		bool useTemperature=state.temperature!=0&&temperatureGrid.values.size()==numTexels;
+		Grid advection;
+		if(overlayKind==5&&useTemperature)
+			calcTemperatureAdvection(fields,preset,state.dynamics,temperatureGrid,advection);
 		for(size_t i=0;i<numTexels;++i)
 			{
 			/* Red: the field; green: what the overlay shades; blue: the target's field; alpha: wind speed in kt: */
 			texels[i*4]=GLfloat(double(fields.value.values[i])-preset.refValue);
-			if(overlayKind==2)
+			if(overlayKind==5)
+				texels[i*4+1]=useTemperature?advection.values[i]*86400.0f:0.0f; // Degrees C per day
+			else if(overlayKind==2)
 				texels[i*4+1]=-divergence.values[i];
 			else if(overlayKind==3)
 				texels[i*4+1]=useTarget?fields.value.values[i]-targetFields.value.values[i]:0.0f;
@@ -1601,7 +1725,10 @@ void MetMode::render(const PTransform& projectionModelview,GLContextData& contex
 				texels[i*4+1]=useTarget?fields.laplacian.values[i]-targetFields.laplacian.values[i]:0.0f;
 			else
 				texels[i*4+1]=fields.laplacian.values[i];
-			texels[i*4+2]=useTarget?GLfloat(double(targetFields.value.values[i])-preset.refValue):0.0f;
+			if(useTemperature)
+				texels[i*4+2]=GLfloat(double(temperatureGrid.values[i])*preset.contourInterval/isothermInterval); // Scaled so the dashed layer's contour spacing becomes the isotherm interval
+			else
+				texels[i*4+2]=useTarget?GLfloat(double(targetFields.value.values[i])-preset.refValue):0.0f;
 			texels[i*4+3]=GLfloat(calcWind(fields.gradX.values[i],fields.gradY.values[i],fields.curvature.values[i],preset,state.dynamics).speed()*msToKnots);
 			}
 		glTexSubImage2D(GL_TEXTURE_2D,0,0,0,gridSize[0],gridSize[1],GL_RGBA,GL_FLOAT,&texels[0]);
@@ -1625,13 +1752,13 @@ void MetMode::render(const PTransform& projectionModelview,GLContextData& contex
 		dataItem->surfaceShader.uploadUniform(0.0f,GLfloat(1.0/speedFillMax),haveResult?fillOpacity.current:0.0f,colormapFade.current);
 	else
 		dataItem->surfaceShader.uploadUniform(GLfloat(range[0]-preset.refValue),GLfloat(1.0/(range[1]-range[0])),haveResult?fillOpacity.current:0.0f,colormapFade.current);
-	double overlayFactor=overlayKind==3?1.0:(overlayKind==2?1.0:calcVorticity(1.0,preset,state.dynamics))*1.0e5;
-	double overlayEnd=overlayKind==3?differenceIntervals*preset.contourInterval:overlayMax;
+	double overlayFactor=overlayKind==3||overlayKind==5?1.0:(overlayKind==2?1.0:calcVorticity(1.0,preset,state.dynamics))*1.0e5;
+	double overlayEnd=overlayKind==3?differenceIntervals*preset.contourInterval:(overlayKind==5?advectionMax:overlayMax);
 	dataItem->surfaceShader.uploadUniform(GLfloat(overlayFactor),GLfloat(1.0/overlayEnd),haveResult?overlayOpacity.current:0.0f,GLfloat(borderWidth/mapWidth));
 	dataItem->surfaceShader.uploadUniform(GLfloat(1.0/preset.contourInterval),haveResult?contourOpacity.current:0.0f,contourWidth*0.5f,baseContourWidth*0.5f);
 	dataItem->surfaceShader.uploadUniform(1.0f,1.0f,1.0f,brightness.current);
 	dataItem->surfaceShader.uploadUniform(glIsEnabled(GL_FRAMEBUFFER_SRGB)?1.0f:0.0f);
-	dataItem->surfaceShader.uploadUniform(haveResult&&haveTarget?targetOpacity.current:0.0f,contourWidth*0.5f+0.5f,14.0f,overlayKind==2?0.0f:1.0f); // Convergence is shaded only, with no zero line
+	dataItem->surfaceShader.uploadUniform(haveResult&&(haveTarget||state.temperature!=0)?targetOpacity.current:0.0f,contourWidth*0.5f+0.5f,14.0f,overlayKind==2||overlayKind==5?0.0f:1.0f); // Convergence and advection are shaded only, with no zero line
 	dataItem->surfaceShader.uploadUniform(state.shadeSpeed?1.0f:0.0f);
 	
 	depthImageRenderer->renderSurfaceTemplate(contextData);
@@ -1721,6 +1848,8 @@ void MetMode::render(const PTransform& projectionModelview,GLContextData& contex
 	if(legendOpacity.current>0.0f)
 		drawLegend(glIsEnabled(GL_FRAMEBUFFER_SRGB));
 	drawNorthArrow();
+	if(state.temperature!=0)
+		drawTemperatureLabels();
 	if(challengeOpacity.current>0.0f&&haveTarget)
 		drawChallengeStrip();
 	

@@ -94,15 +94,21 @@ struct Preset
 	double scalePerCm; // Field units per cm of sand height (60 m or 4 hPa)
 	double contourInterval; // Field units between contours (60 m or 4 hPa)
 	bool frictionFelt; // Whether the level is near enough to the ground for friction to act: true at the surface, false aloft
+	double level; // Pressure level in hPa, or 0 for the surface
 	
 	static Preset upperAir(void)
 		{
-		Preset result={UpperAir,5520.0,60.0,60.0,false};
+		Preset result={UpperAir,5520.0,60.0,60.0,false,500.0};
 		return result;
 		}
 	static Preset surface(void)
 		{
-		Preset result={Surface,1000.0,4.0,4.0,true};
+		Preset result={Surface,1000.0,4.0,4.0,true,0.0};
+		return result;
+		}
+	static Preset lowerAir(void) // 850 hPa height. Friction can reach this level in places, but the sandbox assumes it does not, so the friction switch is not part of any exercise there
+		{
+		Preset result={UpperAir,1500.0,15.0,30.0,false,850.0};
 		return result;
 		}
 	const char* units(void) const
@@ -195,6 +201,7 @@ void calcFields(const Grid& heightCm,const Preset& preset,double cellSize,double
 Wind calcWind(double gradX,double gradY,const Preset& preset,const Dynamics& dynamics); // Geostrophic wind, with friction where it applies, for a field gradient in field units per m
 Wind calcWind(double gradX,double gradY,double curvature,const Preset& preset,const Dynamics& dynamics); // The same, adjusted to gradient wind balance if the dynamics ask for it
 double gradientWindFactor(double curvature,const Preset& preset,const Dynamics& dynamics); // Ratio of gradient to geostrophic wind speed for the given curvature term: below 1 around lows, above 1 around highs, where it is capped at 2
+void calcTemperatureAdvection(const Fields& fields,const Preset& preset,const Dynamics& dynamics,const Grid& temperature,Grid& advection); // Temperature advection -V.grad(T) in degrees per second, for the wind as plotted and a temperature grid in degrees; positive is warming
 void calcDivergence(const Fields& fields,const Preset& preset,const Dynamics& dynamics,Grid& divergence); // Divergence in 1/s of the wind that calcWind gives, taken from the more strongly smoothed field
 double calcVorticity(double laplacian,const Preset& preset,const Dynamics& dynamics); // Relative vorticity in 1/s
 double calcConvergence(double laplacian,const Preset& preset,const Dynamics& dynamics); // Convergence (negative divergence) in 1/s

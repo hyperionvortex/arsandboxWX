@@ -62,13 +62,15 @@ class MetMode:public GLObject
 		public:
 		bool active; // Meteorology mode is shown instead of topography mode
 		int preset; // Index of the current preset: 0 upper air, 1 surface
-		Preset presets[2];
-		double fillRange[2][2]; // Field values at the two ends of the fill color map, for each preset
+		Preset presets[3]; // 500 hPa height, sea-level pressure, 850 hPa height
+		double fillRange[3][2]; // Field values at the two ends of the fill color map, for each preset
 		Dynamics dynamics;
 		bool fill,contours,barbs,markers,labels,legend,vorticity,convergence,showFrameTime;
 		int colormap; // Index of the current fill color map
 		double sigma1,sigma2; // Smoothing widths in km of map distance
 		double barbSpacing; // Distance between wind barbs in km of map distance
+		int temperature; // The fixed temperature field drawn as dashed isotherms: 0 none, 1 an even north-south gradient, 2 a front
+		bool advection; // The overlay shades temperature advection
 		bool shadeSpeed; // The color fill shows wind speed instead of the field itself
 		bool targetContours; // Challenge: the target's contours are drawn dashed (the hint, and the reveal)
 		int difference; // Challenge: shaded sand-minus-target map: 0 off, 1 height or pressure, 2 vorticity
@@ -178,6 +180,11 @@ class MetMode:public GLObject
 	int overlayKind; // What the overlay currently shows: 0 nothing, 1 vorticity, 2 convergence, 3 height difference, 4 vorticity difference
 	
 	/* Display settings that are not part of the state: */
+	Grid temperatureGrid; // The fixed temperature field in degrees C on the field grid
+	double temperatureGradient; // Its north-south gradient in degrees C per 1000 km
+	double frontContrast,frontWidth; // Temperature drop across the front in degrees C, and the front's half-width in km
+	double isothermInterval; // Degrees C between dashed isotherms
+	double advectionMax; // Temperature advection, in degrees C per day, at the ends of the overlay color map
 	double speedFillMax; // Wind speed in kt at the top of the fill color map when wind speed is shaded
 	double overlayMax; // Vorticity or convergence, in 1e-5/s, at the ends of the overlay color map
 	double borderWidth; // Width of the masked band along the box walls in km of map distance
@@ -234,6 +241,8 @@ class MetMode:public GLObject
 		++fieldVersion; // Wind speed and divergence depend on the dynamics, so the field texture is rebuilt
 		barbsDirty=true;
 		}
+	void buildTemperature(void); // Fills the temperature grid for the current pattern
+	void drawTemperatureLabels(void) const; // Labels the dashed isotherms along the west wall
 	void drawNorthArrow(void) const; // Draws an N and an arrow toward the far wall in the far right corner
 	void writeStatus(void);
 	void drawBarb(const BarbInstance& barb,bool feathersLeft) const;

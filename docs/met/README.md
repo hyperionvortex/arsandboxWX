@@ -75,12 +75,15 @@ toggle.
 | Command | Does |
 | --- | --- |
 | `mode met\|topo\|toggle` | Meteorology or topography mode |
-| `preset upper\|surface\|toggle` | 500 hPa height or sea-level pressure. Friction defaults to off for upper air and on for surface |
 | `coriolis <switch>` | Coriolis on or off; off sends the flow straight into lows |
 | `hemisphere` | Jumps to the same latitude in the other hemisphere |
 | `latitude <degrees>\|up\|down` | Signed latitude, -90 to 90, in 5 degree steps straight through the equator. Stepping switches Coriolis on |
 | `friction <switch>` | Friction on or off. It acts only at the surface: aloft the switch changes nothing, and the legend says so |
 | `balance geostrophic\|gradient\|toggle` | The wind balance. Gradient wind adds the centrifugal force of curved flow: slower than geostrophic around lows, faster around highs |
+| `preset upper\|850\|surface\|toggle` | What the sand represents: 500 hPa height, 850 hPa height, or sea-level pressure. `toggle` goes between 500 hPa and the surface |
+| `temperature off\|gradient\|front\|next` | A fixed temperature field, drawn as dashed, labelled isotherms: colder to the north, either evenly or across a front |
+| `advection <switch>` | Shade temperature advection, in degrees C per day, for the wind as plotted; red is warming. It uses the overlay |
+| `advectionExercise` | Sets up the exercise in one step: 850 hPa, the temperature gradient, advection shaded, color fill off |
 | `shading height\|speed\|toggle` | What the color fill shows: the field itself, or wind speed from 0 to `speedFillMax` kt |
 | `colors next\|<name>` | The colormap key for both modes: steps the fill colormaps in meteorology mode and the elevation colormaps (`topoColormaps` in `SARndbox.cfg`) in topography mode |
 | `frictionAngle <degrees>\|up\|down` | Cross-contour angle, 0 to 85, in 5 degree steps. Stepping switches friction on |
@@ -202,6 +205,25 @@ f is zero or small, `sqrt(f^2 + r^2)` is never allowed below `minRate`
 (by default the Coriolis parameter at 15 degrees latitude). Below that
 latitude, and with Coriolis off, friction is raised to make up the
 difference, and the legend shows the angle that actually results.
+
+### Temperature advection exercise
+
+Students build the 850 hPa height pattern; the temperature field is
+given and does not move. The sandbox shades `-V . grad(T)` for the wind
+as plotted: build a trough, and air behind it comes from the north and
+cools while air ahead of it comes from the south and warms; flatten the
+sand, and the wind runs along the isotherms and the shading fades.
+
+- The dashed isotherms are fixed in place. The shading is the advection
+  at this instant, not a forecast; nothing is carried along.
+- **Friction is assumed to have no effect at 850 hPa.** In the real
+  atmosphere it can reach that level in places. Here the friction switch
+  does nothing at 850 hPa, exactly as at 500 hPa, so it is not a
+  question students have to settle during the exercise.
+- 850 hPa heights use 15 m per cm of sand around 1500 m, with contours
+  every 30 m. On the recorded trough and ridge that gives winds of 10 to
+  25 kt and advection up to about 15 degrees C per day across the
+  default gradient of 8 degrees C per 1000 km.
 
 ### Scales
 

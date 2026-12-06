@@ -381,6 +381,45 @@ int main(void)
 	check(std::fabs(divergence(96,row))<1.0e-7,"the same trough has no divergence in geostrophic balance");
 	}
 	
+	/* Temperature advection on a fixed temperature field that falls toward the north: */
+	{
+	Preset preset=Preset::lowerAir();
+	check(!preset.frictionApplies()&&preset.level==850.0&&preset.value(0.0)==1500.0,"the 850 hPa preset has no friction and puts level sand at 1500 m");
+	Dynamics dyn;
+	Fields fields;
+	Grid temperature(gridW,gridH),advection;
+	const double gradient=8.0e-6; // 8 degrees per 1000 km
+	for(int y=0;y<gridH;++y)
+		for(int x=0;x<gridW;++x)
+			temperature(x,y)=float(-gradient*(double(y)+0.5-double(gridH)*0.5)*cellSize);
+	
+	/* Straight westerly flow runs along the isotherms and advects nothing: */
+	calcFields(makeGrid("tilt:0,-0.08"),preset,cellSize,sigma1,sigma2,fields);
+	calcTemperatureAdvection(fields,preset,dyn,temperature,advection);
+	Wind west=calcWind(fields.gradX(80,60),fields.gradY(80,60),preset,dyn);
+	check(west.u>0.0&&std::fabs(advection(80,60))<1.0e-3*west.u*gradient,"westerly flow along the isotherms gives no advection");
+	
+	/* A southerly wind brings warmer air at the rate speed times gradient: */
+	calcFields(makeGrid("tilt:0.08,0"),preset,cellSize,sigma1,sigma2,fields);
+	calcTemperatureAdvection(fields,preset,dyn,temperature,advection);
+	Wind south=calcWind(fields.gradX(80,60),fields.gradY(80,60),preset,dyn);
+	check(south.v>0.0,"higher heights to the east give a southerly wind");
+	checkClose(advection(80,60),south.v*gradient,0.01,"a southerly wind warms at speed times the temperature gradient");
+	std::printf("        %.0f kt from the south across 8 degrees per 1000 km: %.1f degrees per day\n",south.speed()*msToKnots,double(advection(80,60))*86400.0);
+	
+	/* A trough: cold advection behind it, warm advection ahead of it: */
+	calcFields(makeGrid("tilt:0,-0.08;gauss:0,12,-4,10"),preset,cellSize,sigma1,sigma2,fields);
+	calcTemperatureAdvection(fields,preset,dyn,temperature,advection);
+	check(advection(64,60)<0.0,"air behind a trough comes from the north and cools");
+	check(advection(96,60)>0.0,"air ahead of a trough comes from the south and warms");
+	
+	/* Friction switched on changes nothing at 850 hPa: */
+	Grid withFriction;
+	dyn.friction=true;
+	calcTemperatureAdvection(fields,preset,dyn,temperature,withFriction);
+	check(withFriction(96,60)==advection(96,60),"the friction switch has no effect at 850 hPa");
+	}
+	
 	/* Wind barbs: */
 	{
 	Barb b=calcBarb(65.0);

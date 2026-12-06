@@ -40,6 +40,9 @@ Changes relative to Augmented Reality Sandbox 5.1 (upstream commit
 - `rain` and `drain` commands, hold-to-rain buttons on the control
   panel, and a `hold` option for keypad keys, so topography mode needs
   no Vrui tool binding.
+- Temperature advection exercise: an 850 hPa preset, a fixed temperature
+  field drawn as dashed isotherms, and advection shading. Friction is
+  assumed to have no effect at 850 hPa.
 - Friction acts only at the surface: at 500 hPa the switch changes
   nothing and the legend says "no effect aloft".
 - Gradient wind balance (`balance`), alongside geostrophic.
