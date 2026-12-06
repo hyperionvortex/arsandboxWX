@@ -40,11 +40,11 @@ float Grid::sample(double x,double y) const
 	return bottom*(1.0f-fy)+top*fy;
 	}
 
-double Dynamics::r(void) const
+double Dynamics::r(bool frictionApplies) const
 	{
 	double fAbs=std::fabs(f());
 	double result=0.0;
-	if(friction)
+	if(friction&&frictionApplies)
 		{
 		double angle=frictionAngle<0.0?0.0:(frictionAngle>89.0?89.0:frictionAngle);
 		result=fAbs*std::tan(angle*pi/180.0);
@@ -128,6 +128,40 @@ void gaussianSmooth(const Grid& source,double sigmaCells,Grid& result)
 		}
 	}
 
+namespace {
+
+void calcCurvature(const Grid& smooth,float scale,Grid& curvature)
+	{
+	/*********************************************************************
+	The second derivative of the field along its own contour:
+	(Fxx Fy^2 - 2 Fxy Fx Fy + Fyy Fx^2)/(Fx^2+Fy^2). It equals the
+	contour's curvature times the gradient's magnitude, is positive around
+	a low and negative around a high, and stays finite where the gradient
+	vanishes. Differences are taken in grid cells on sand heights; the
+	scale converts to field units per m^2.
+	*********************************************************************/
+	
+	int w=smooth.width,h=smooth.height;
+	curvature.resize(w,h);
+	for(int y=0;y<h;++y)
+		for(int x=0;x<w;++x)
+			{
+			int xm=mirror(x-1,w),xp=mirror(x+1,w),ym=mirror(y-1,h),yp=mirror(y+1,h);
+			float c=smooth(x,y);
+			float fx=(smooth(xp,y)-smooth(xm,y))*0.5f;
+			float fy=(smooth(x,yp)-smooth(x,ym))*0.5f;
+			float fxx=smooth(xp,y)-2.0f*c+smooth(xm,y);
+			float fyy=smooth(x,yp)-2.0f*c+smooth(x,ym);
+			float fxy=(smooth(xp,yp)-smooth(xm,yp)-smooth(xp,ym)+smooth(xm,ym))*0.25f;
+			float g2=fx*fx+fy*fy;
+			
+			/* Where the field is flat there is no contour direction; half the Laplacian is the value a round low or high approaches at its center: */
+			curvature(x,y)=(g2>1.0e-12f?(fxx*fy*fy-2.0f*fxy*fx*fy+fyy*fx*fx)/g2:(fxx+fyy)*0.5f)*scale;
+			}
+	}
+
+}
+
 void calcFields(const Grid& heightCm,const Preset& preset,double cellSize,double sigma1,double sigma2,Fields& fields)
 	{
 	int w=heightCm.width,h=heightCm.height;
@@ -160,6 +194,20 @@ void calcFields(const Grid& heightCm,const Preset& preset,double cellSize,double
 	/* Smooth at the second width by smoothing the first result further (variances add), then take the five-point Laplacian with mirrored edges: */
 	Grid smooth2;
 	gaussianSmooth(smooth1,std::sqrt(sigma2*sigma2-sigma1*sigma1)/cellSize,smooth2);
+	
+	/* The curvature term at both widths, and the gradient at the second: */
+	calcCurvature(smooth1,float(preset.scalePerCm/(cellSize*cellSize)),fields.curvature);
+	calcCurvature(smooth2,float(preset.scalePerCm/(cellSize*cellSize)),fields.curvature2);
+	fields.gradX2.resize(w,h);
+	fields.gradY2.resize(w,h);
+	for(int y=0;y<h;++y)
+		for(int x=0;x<w;++x)
+			{
+			int xm=x>0?x-1:x,xp=x<w-1?x+1:x;
+			int ym=y>0?y-1:y,yp=y<h-1?y+1:y;
+			fields.gradX2(x,y)=(smooth2(xp,y)-smooth2(xm,y))*gradScale/float(xp-xm>0?xp-xm:1);
+			fields.gradY2(x,y)=(smooth2(x,yp)-smooth2(x,ym))*gradScale/float(yp-ym>0?yp-ym:1);
+			}
 	fields.laplacian.resize(w,h);
 	float lapScale=float(preset.scalePerCm/(cellSize*cellSize));
 	for(int y=0;y<h;++y)
@@ -180,7 +228,7 @@ Wind calcWind(double gradX,double gradY,const Preset& preset,const Dynamics& dyn
 	
 	/* Steady balance 0 = G - f k x V - r V, solved for V = (r G - f k x G)/(f^2+r^2), where k x G = (-Gy, Gx): */
 	double f=dynamics.f();
-	double r=dynamics.r();
+	double r=dynamics.r(preset.frictionApplies());
 	double denominator=f*f+r*r;
 	Wind result;
 	result.u=(r*gx+f*gy)/denominator;
@@ -188,10 +236,64 @@ Wind calcWind(double gradX,double gradY,const Preset& preset,const Dynamics& dyn
 	return result;
 	}
 
+double gradientWindFactor(double curvature,const Preset& preset,const Dynamics& dynamics)
+	{
+	/*********************************************************************
+	Gradient wind balance along a contour of curvature K, cyclonic
+	positive: K V^2 + |f| V = |f| Vg. With Vg = c |grad F|/|f| and the
+	curvature term T = K |grad F|, the solution that tends to Vg for
+	straight flow is V/Vg = 2/(1 + sqrt(1 + 4 c T/f^2)). Around a low the
+	ratio is below 1. Around a high it is above 1, and there is no
+	balance at all once 4 c T/f^2 drops below -1; the ratio is held at its
+	largest value, 2, from there on.
+	*********************************************************************/
+	
+	if(!dynamics.gradient)
+		return 1.0;
+	double f=dynamics.f();
+	if(f==0.0)
+		return 1.0; // Without Coriolis there is no geostrophic wind to adjust
+	double argument=1.0+4.0*preset.forceFactor()*curvature/(f*f);
+	return 2.0/(1.0+std::sqrt(argument>0.0?argument:0.0));
+	}
+
+Wind calcWind(double gradX,double gradY,double curvature,const Preset& preset,const Dynamics& dynamics)
+	{
+	Wind result=calcWind(gradX,gradY,preset,dynamics);
+	double factor=gradientWindFactor(curvature,preset,dynamics);
+	result.u*=factor;
+	result.v*=factor;
+	return result;
+	}
+
+void calcDivergence(const Fields& fields,const Preset& preset,const Dynamics& dynamics,Grid& divergence)
+	{
+	/* The wind on the grid, from the more strongly smoothed field: */
+	int w=fields.gradX2.width,h=fields.gradX2.height;
+	Grid u(w,h),v(w,h);
+	for(int y=0;y<h;++y)
+		for(int x=0;x<w;++x)
+			{
+			Wind wind=calcWind(fields.gradX2(x,y),fields.gradY2(x,y),fields.curvature2(x,y),preset,dynamics);
+			u(x,y)=float(wind.u);
+			v(x,y)=float(wind.v);
+			}
+	
+	/* Its divergence by centered differences, one-sided at the edges: */
+	divergence.resize(w,h);
+	for(int y=0;y<h;++y)
+		for(int x=0;x<w;++x)
+			{
+			int xm=x>0?x-1:x,xp=x<w-1?x+1:x;
+			int ym=y>0?y-1:y,yp=y<h-1?y+1:y;
+			divergence(x,y)=float((double(u(xp,y))-double(u(xm,y)))/(double(xp-xm>0?xp-xm:1)*fields.cellSize)+(double(v(x,yp))-double(v(x,ym)))/(double(yp-ym>0?yp-ym:1)*fields.cellSize));
+			}
+	}
+
 double calcVorticity(double laplacian,const Preset& preset,const Dynamics& dynamics)
 	{
 	double f=dynamics.f();
-	double r=dynamics.r();
+	double r=dynamics.r(preset.frictionApplies());
 	return f*preset.forceFactor()*laplacian/(f*f+r*r);
 	}
 
@@ -199,7 +301,7 @@ double calcConvergence(double laplacian,const Preset& preset,const Dynamics& dyn
 	{
 	/* Divergence is -r*c*laplacian/(f^2+r^2); convergence is its negative: */
 	double f=dynamics.f();
-	double r=dynamics.r();
+	double r=dynamics.r(preset.frictionApplies());
 	return r*preset.forceFactor()*laplacian/(f*f+r*r);
 	}
 

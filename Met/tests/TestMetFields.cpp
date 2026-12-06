@@ -127,8 +127,21 @@ int main(void)
 	
 	/* Friction turns the wind toward lower values by arctan(r/f) and slows it: */
 	dyn.latitude=45.0;
+	/* Friction is felt only near the ground. The same slope at an upper level is unchanged by the friction switch: */
 	dyn.friction=true;
 	dyn.frictionAngle=30.0;
+	{
+	Wind aloft=calcWind(0.0,slope,preset,dyn);
+	Dynamics off=dyn;
+	off.friction=false;
+	Wind aloftOff=calcWind(0.0,slope,preset,off);
+	check(aloft.u==aloftOff.u&&aloft.v==aloftOff.v,"aloft, switching friction on changes nothing");
+	checkClose(dyn.crossAngle(preset.frictionApplies()),0.0,1.0e-9,"aloft, the wind follows the contours with friction switched on");
+	check(calcConvergence(1.0e-9,preset,dyn)==0.0,"aloft, friction gives no convergence");
+	}
+	
+	/* The rest of this block checks the friction formulas themselves, on a level where friction is felt: */
+	preset.frictionFelt=true;
 	Wind fr=calcWind(fields.gradX(80,60),fields.gradY(80,60),preset,dyn);
 	double angle=std::atan2(fr.v,fr.u)*180.0/pi; // Low values are to the north, +v
 	checkClose(angle,30.0,0.01,"cross-contour angle with friction (degrees toward low)");
@@ -199,6 +212,8 @@ int main(void)
 	
 	dyn.friction=true;
 	dyn.frictionAngle=30.0;
+	check(calcVorticity(fields.laplacian(80,60),preset,dyn)==zeta,"aloft, friction leaves vorticity unchanged");
+	preset.frictionFelt=true; // The formulas below, on a level where friction is felt
 	double zetaF=calcVorticity(fields.laplacian(80,60),preset,dyn);
 	double conv=calcConvergence(fields.laplacian(80,60),preset,dyn);
 	check(conv>0.0,"air converges into a low when friction is on");
@@ -261,6 +276,91 @@ int main(void)
 	calcFields(flat,preset,cellSize,sigma1,sigma2,fields);
 	findExtrema(fields.value,20,8,float(preset.contourInterval*0.5),extrema);
 	check(extrema.empty(),"flat sand gets no markers");
+	}
+	
+	/* Gradient wind: the centrifugal force of curved flow slows the wind around lows and speeds it up around highs: */
+	{
+	Preset preset=Preset::upperAir();
+	Dynamics dyn;
+	double f=dyn.f();
+	Fields fields;
+	const double tight1=75.0e3,tight2=150.0e3; // Small enough that the kernel stays inside the bowl
+	
+	/* A bowl-shaped low of depth A and radius L has the curvature term 2A/L^2 everywhere inside, half its Laplacian: */
+	calcFields(makeGrid("low:0,0,6,30"),preset,cellSize,tight1,tight2,fields);
+	double term=2.0*6.0*preset.scalePerCm/(900.0e3*900.0e3);
+	int px=96,py=60; // 10 cm, or 300 km, east of the center
+	checkClose(fields.curvature(px,py),term,0.02,"curvature term inside a bowl-shaped low is 2A/L^2");
+	check(gradientWindFactor(fields.curvature(px,py),preset,dyn)==1.0,"with geostrophic balance selected, the wind is not adjusted");
+	Wind geo=calcWind(fields.gradX(px,py),fields.gradY(px,py),fields.curvature(px,py),preset,dyn);
+	dyn.gradient=true;
+	Wind grad=calcWind(fields.gradX(px,py),fields.gradY(px,py),fields.curvature(px,py),preset,dyn);
+	double radius=(double(px)+0.5-80.0)*cellSize;
+	check(grad.speed()<geo.speed(),"gradient wind around a low is slower than geostrophic");
+	checkClose(grad.speed()*grad.speed()/radius+f*grad.speed(),f*geo.speed(),0.02,"it satisfies V^2/R + f V = f Vg");
+	checkClose(grad.u*geo.v,grad.v*geo.u,1.0e-6*geo.speed()*geo.speed()+1.0e-12,"and blows in the same direction");
+	std::printf("        300 km from the low's center: geostrophic %.1f kt, gradient %.1f kt\n",geo.speed()*msToKnots,grad.speed()*msToKnots);
+	
+	/* Around a high it is faster, by at most a factor of 2: */
+	calcFields(makeGrid("high:0,0,1.5,30"),preset,cellSize,tight1,tight2,fields);
+	double factor=gradientWindFactor(fields.curvature(px,py),preset,dyn);
+	check(fields.curvature(px,py)<0.0&&factor>1.0&&factor<2.0,"gradient wind around a weak high is faster than geostrophic");
+	geo=calcWind(fields.gradX(px,py),fields.gradY(px,py),preset,dyn);
+	grad=calcWind(fields.gradX(px,py),fields.gradY(px,py),fields.curvature(px,py),preset,dyn);
+	checkClose(f*grad.speed()-grad.speed()*grad.speed()/radius,f*geo.speed(),0.02,"it satisfies f V - V^2/R = f Vg");
+	calcFields(makeGrid("high:0,0,12,30"),preset,cellSize,tight1,tight2,fields);
+	checkClose(gradientWindFactor(fields.curvature(px,py),preset,dyn),2.0,1.0e-9,"around a high too strong for any balance, the factor is held at 2");
+	
+	/* Straight flow is not changed, and without Coriolis there is nothing to adjust: */
+	calcFields(makeGrid("tilt:0,-0.1"),preset,cellSize,sigma1,sigma2,fields);
+	checkClose(gradientWindFactor(fields.curvature(80,60),preset,dyn),1.0,1.0e-4,"straight flow keeps its geostrophic speed");
+	dyn.coriolis=false;
+	check(gradientWindFactor(1.0e-9,preset,dyn)==1.0,"with Coriolis off there is no adjustment");
+	}
+	
+	/* Divergence of the wind as plotted: */
+	{
+	Preset preset=Preset::upperAir();
+	Dynamics dyn;
+	Fields fields;
+	Grid divergence;
+	const double tight1=75.0e3,tight2=150.0e3;
+	calcFields(makeGrid("low:0,0,6,30"),preset,cellSize,tight1,tight2,fields);
+	double zeta=calcVorticity(fields.laplacian(80,60),preset,dyn);
+	
+	/* Geostrophic wind on an f-plane does not diverge: */
+	calcDivergence(fields,preset,dyn,divergence);
+	check(std::fabs(divergence(90,60))<1.0e-3*zeta&&std::fabs(divergence(80,66))<1.0e-3*zeta,"geostrophic wind has no divergence");
+	
+	/* Nor does gradient wind circling a round low at constant speed: */
+	dyn.gradient=true;
+	calcDivergence(fields,preset,dyn,divergence);
+	check(std::fabs(divergence(90,60))<0.02*zeta,"gradient wind circling a round low has no divergence");
+	dyn.gradient=false;
+	
+	/* Friction aloft changes nothing; where it is felt, air converges into the low at the rate the formula gives: */
+	dyn.friction=true;
+	calcDivergence(fields,preset,dyn,divergence);
+	check(std::fabs(divergence(90,60))<1.0e-3*zeta,"friction switched on aloft still gives no divergence");
+	preset.frictionFelt=true;
+	calcDivergence(fields,preset,dyn,divergence);
+	checkClose(-divergence(90,60),calcConvergence(fields.laplacian(90,60),preset,dyn),0.02,"with friction felt, convergence into the low matches r c lap/(f^2+r^2)");
+	
+	/* A trough in a westerly current: gradient wind is slowest on the trough axis, so air piles up west of it and spreads out east of it: */
+	preset=Preset::upperAir();
+	dyn=Dynamics();
+	dyn.gradient=true;
+	calcFields(makeGrid("tilt:0,-0.08;gauss:0,12,-4,10"),preset,cellSize,sigma1,sigma2,fields);
+	calcDivergence(fields,preset,dyn,divergence);
+	int row=60; // South of the low's center, where the current bends around it
+	Wind axis=calcWind(fields.gradX(80,row),fields.gradY(80,row),fields.curvature(80,row),preset,dyn);
+	check(axis.u>0.0,"the current is westerly on the trough axis");
+	std::printf("        trough: divergence 300 km west %.2f, east %.2f (1e-5/s)\n",double(divergence(64,row))*1.0e5,double(divergence(96,row))*1.0e5);
+	check(divergence(64,row)<0.0,"gradient wind converges upstream of a trough");
+	check(divergence(96,row)>0.0,"and diverges downstream of it");
+	dyn.gradient=false;
+	calcDivergence(fields,preset,dyn,divergence);
+	check(std::fabs(divergence(96,row))<1.0e-7,"the same trough has no divergence in geostrophic balance");
 	}
 	
 	/* Wind barbs: */

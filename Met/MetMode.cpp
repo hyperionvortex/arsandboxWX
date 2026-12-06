@@ -1356,6 +1356,23 @@ bool MetMode::command(const std::vector<std::string>& tokens)
 		{
 		Vrui::getWindow(0)->requestScreenshot(tokens[1].c_str());
 		}
+	else if(is(c,"dumpFields")&&tokens.size()==2)
+		{
+		/* Write the current CPU fields as text, for analysis outside the sandbox: */
+		if(haveResult)
+			{
+			const Result& result=results.getLockedValue();
+			std::ofstream dump(tokens[1].c_str());
+			dump<<gridSize[0]<<' '<<gridSize[1]<<' '<<result.fields.cellSize<<' '<<result.preset.refValue<<' '<<result.preset.scalePerCm<<' '<<state.sigma1<<' '<<state.sigma2<<std::endl;
+			for(int pass=0;pass<2;++pass)
+				for(int y=0;y<gridSize[1];++y)
+					{
+					for(int x=0;x<gridSize[0];++x)
+						dump<<(pass==0?result.fields.value(x,y):result.fields.laplacian(x,y))<<' ';
+					dump<<std::endl;
+					}
+			}
+		}
 	else if(is(c,"challenge"))
 		ok=challengeCommand(tokens);
 	else if(is(c,"status"))

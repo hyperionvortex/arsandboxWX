@@ -93,15 +93,16 @@ struct Preset
 	double refValue; // Field value at the base plane (5520 m or 1000 hPa)
 	double scalePerCm; // Field units per cm of sand height (60 m or 4 hPa)
 	double contourInterval; // Field units between contours (60 m or 4 hPa)
+	bool frictionFelt; // Whether the level is near enough to the ground for friction to act: true at the surface, false aloft
 	
 	static Preset upperAir(void)
 		{
-		Preset result={UpperAir,5520.0,60.0,60.0};
+		Preset result={UpperAir,5520.0,60.0,60.0,false};
 		return result;
 		}
 	static Preset surface(void)
 		{
-		Preset result={Surface,1000.0,4.0,4.0};
+		Preset result={Surface,1000.0,4.0,4.0,true};
 		return result;
 		}
 	const char* units(void) const
@@ -111,6 +112,10 @@ struct Preset
 	double value(double heightCm) const // Field value for a sand height above the base plane
 		{
 		return refValue+scalePerCm*heightCm;
+		}
+	bool frictionApplies(void) const // Friction is felt near the ground, not aloft: switching it on at an upper level changes nothing
+		{
+		return frictionFelt;
 		}
 	double forceFactor(void) const // Factor c such that the pressure gradient force per unit mass is -c*grad(field), with the gradient in field units per m
 		{
@@ -124,12 +129,13 @@ struct Dynamics
 	{
 	double latitude; // Signed latitude in degrees, -90 to 90
 	bool coriolis; // Coriolis on or off
-	bool friction; // Friction on or off
+	bool friction; // Friction on or off; it acts only where the preset says friction applies, which is at the surface
+	bool gradient; // Wind balance: false for geostrophic, true for gradient wind, which adds the centrifugal force of flow along curved contours
 	double frictionAngle; // Requested cross-contour angle in degrees when friction is on
 	double minRate; // Lower bound on sqrt(f^2+r^2) in 1/s, which keeps wind speeds bounded where f is zero or small
 	
 	Dynamics(void)
-		:latitude(45.0),coriolis(true),friction(false),frictionAngle(30.0),
+		:latitude(45.0),coriolis(true),friction(false),gradient(false),frictionAngle(30.0),
 		 minRate(2.0*earthOmega*0.25881904510252074) // 2*Omega*sin(15 degrees)
 		{
 		}
@@ -137,10 +143,10 @@ struct Dynamics
 		{
 		return coriolis?2.0*earthOmega*std::sin(latitude*pi/180.0):0.0;
 		}
-	double r(void) const; // Linear friction coefficient in 1/s, after applying the lower bound
-	double crossAngle(void) const // Actual angle in degrees at which the wind crosses contours toward lower values
+	double r(bool frictionApplies =true) const; // Linear friction coefficient in 1/s, after applying the lower bound; friction itself counts only if it applies at the level in question
+	double crossAngle(bool frictionApplies =true) const // Actual angle in degrees at which the wind crosses contours toward lower values
 		{
-		return std::atan2(r(),std::fabs(f()))*180.0/pi;
+		return std::atan2(r(frictionApplies),std::fabs(f()))*180.0/pi;
 		}
 	};
 
@@ -150,7 +156,10 @@ struct Fields
 	{
 	Grid value; // Smoothed field in display units (m or hPa), used for contours, fill, and wind
 	Grid gradX,gradY; // Gradient of the smoothed field in field units per m
+	Grid curvature; // Curvature term of the smoothed field in field units per m^2: its second derivative along the contour, which is contour curvature times gradient magnitude; positive around lows
 	Grid laplacian; // Laplacian of the more strongly smoothed field in field units per m^2
+	Grid gradX2,gradY2; // Gradient of the more strongly smoothed field, for the divergence of the wind
+	Grid curvature2; // Curvature term of the more strongly smoothed field
 	double cellSize; // Grid spacing in m of map distance
 	};
 
@@ -183,7 +192,10 @@ struct Extremum // A marked high or low
 void gaussianSmooth(const Grid& source,double sigmaCells,Grid& result); // Separable Gaussian smoothing, mirroring the field past the edges
 void calcFields(const Grid& heightCm,const Preset& preset,double cellSize,double sigma1,double sigma2,Fields& fields); // Derives all fields from sand heights; cellSize, sigma1 (contours and wind), and sigma2 (vorticity and convergence) are in m of map distance
 
-Wind calcWind(double gradX,double gradY,const Preset& preset,const Dynamics& dynamics); // Wind for a field gradient in field units per m
+Wind calcWind(double gradX,double gradY,const Preset& preset,const Dynamics& dynamics); // Geostrophic wind, with friction where it applies, for a field gradient in field units per m
+Wind calcWind(double gradX,double gradY,double curvature,const Preset& preset,const Dynamics& dynamics); // The same, adjusted to gradient wind balance if the dynamics ask for it
+double gradientWindFactor(double curvature,const Preset& preset,const Dynamics& dynamics); // Ratio of gradient to geostrophic wind speed for the given curvature term: below 1 around lows, above 1 around highs, where it is capped at 2
+void calcDivergence(const Fields& fields,const Preset& preset,const Dynamics& dynamics,Grid& divergence); // Divergence in 1/s of the wind that calcWind gives, taken from the more strongly smoothed field
 double calcVorticity(double laplacian,const Preset& preset,const Dynamics& dynamics); // Relative vorticity in 1/s
 double calcConvergence(double laplacian,const Preset& preset,const Dynamics& dynamics); // Convergence (negative divergence) in 1/s
 
