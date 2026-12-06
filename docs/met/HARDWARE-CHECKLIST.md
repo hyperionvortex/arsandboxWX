@@ -18,7 +18,7 @@ the sand are the most useful reply.
 - Screenshots in `docs/met/screenshots/`, taken with the `screenshot`
   command from a synthetic low and high: contours, fill, barbs turning
   the right way in both hemispheres and straight into the low with
-  Coriolis off, friction spiralling in, vorticity and convergence signs,
+  Coriolis off, friction spiraling in, vorticity and convergence signs,
   H and L markers, labels, legend, surface preset, colormap switch.
 - A 6 second recording made with `record` replays with `-f`.
 - The control panel reads state back from a running sandbox, and killing

@@ -2,7 +2,7 @@
 """Exports the Met Sandbox colormaps listed in catalogue.txt.
 
 Run on a development machine, from the repository root, with a Python
-that has matplotlib and cmocean:
+that has matplotlib, cmocean, and cmasher:
 
     python3 tools/colormaps/make_colormaps.py [--include-held] [--check-only]
 
@@ -72,6 +72,10 @@ def load_source(source):
         import cmocean
 
         colormap = getattr(cmocean.cm, rest)
+    elif kind == "cmasher":
+        import cmasher
+
+        colormap = getattr(cmasher.cm, rest)
     elif kind == "file":
         values, colors = cvd.read_cpt(os.path.join(ROOT, rest))
         return [(v - values[0]) / (values[-1] - values[0]) for v in values], colors

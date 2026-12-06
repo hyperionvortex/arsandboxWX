@@ -29,9 +29,9 @@ KEY_KP9      | frictionAngle up       | Friction +      | More friction    | dyn
 KEY_KP6      | frictionAngle down     | Friction -      | Less friction    | dynamics | repeat
 
 # Display
-KEY_NUMLOCK    | preset toggle           | Preset          | Upper air / Surface | display |
+KEY_NUMLOCK    | preset toggle           | Preset          | Upper level / Surface | display |
 KEY_KPSLASH    | fill toggle             | Shading         | Colors           | display |
-KEY_KPASTERISK | metColormap next        | Colormap        | Color scheme     | display |
+KEY_KPASTERISK | colors next             | Colormap        | Color scheme     | display |
 KEY_KPMINUS    | metContourInterval next | Contour interval | Line spacing    | display |
 
 # Layers

@@ -692,7 +692,7 @@ void MetMode::drawLegend(bool linearOutput) const
 		bool show=bar==0?(state.fill&&overlayKind==0):overlayKind!=0; // The fill's bar only while nothing covers the fill
 		if(!show)
 			continue;
-		const ColorMap& map=bar==0?fillMaps[colormapFade.current>0.5f?1:0]:overlayMap;
+		const ColorMap& map=bar==0?fillMaps[colormapFade.current>0.5f?1:0]:overlayMaps[overlayMapRow(overlayKind)];
 		if(bar==0&&state.shadeSpeed)
 			snprintf(text,sizeof(text),"0");
 		else if(bar==0)
@@ -718,7 +718,7 @@ void MetMode::drawLegend(bool linearOutput) const
 		else if(bar==0)
 			snprintf(text,sizeof(text),"%g %s",state.fillRange[state.preset][1],preset.units());
 		else if(overlayKind==3)
-			snprintf(text,sizeof(text),"+%g %s: red is sand too high, blue too low",differenceIntervals*preset.contourInterval,preset.units());
+			snprintf(text,sizeof(text),"+%g %s: orange is sand too high, blue too low",differenceIntervals*preset.contourInterval,preset.units());
 		else if(overlayKind==5)
 			snprintf(text,sizeof(text),"+%g C/day temperature advection now (red: warming)",advectionMax);
 		else
@@ -1369,7 +1369,11 @@ MetMode::MetMode(const Misc::ConfigurationFileSection& cfg,const std::string& co
 	state.colormap=0;
 	loadColorMap(colormapNames[0],fillMaps[0]);
 	fillMaps[1]=fillMaps[0];
-	loadColorMap(cfg.retrieveValue<std::string>("./overlayColormap","balance"),overlayMap);
+	/* Each overlay has its own diverging map, so that one cannot be taken for another: */
+	loadColorMap(cfg.retrieveValue<std::string>("./vorticityColormap","balance"),overlayMaps[0]);
+	loadColorMap(cfg.retrieveValue<std::string>("./convergenceColormap","delta"),overlayMaps[1]);
+	loadColorMap(cfg.retrieveValue<std::string>("./differenceColormap","prinsenvlag"),overlayMaps[2]);
+	loadColorMap(cfg.retrieveValue<std::string>("./advectionColormap","fusion"),overlayMaps[3]);
 	
 	defaults=factoryDefaults=state;
 	
@@ -1452,6 +1456,7 @@ void MetMode::initContext(GLContextData& contextData) const
 	dataItem->surfaceShader.setUniformLocation("linearOutput");
 	dataItem->surfaceShader.setUniformLocation("targetParams");
 	dataItem->surfaceShader.setUniformLocation("fillSource");
+	dataItem->surfaceShader.setUniformLocation("overlayMapRow");
 	
 	/* Create the field texture: */
 	glBindTexture(GL_TEXTURE_2D,dataItem->fieldTexture);
@@ -1473,7 +1478,9 @@ void MetMode::initContext(GLContextData& contextData) const
 	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
 	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
-	glTexImage2D(GL_TEXTURE_2D,0,GL_RGB8,256,1,0,GL_RGB,GL_FLOAT,&overlayMap[0]);
+	glTexImage2D(GL_TEXTURE_2D,0,GL_RGB8,256,4,0,GL_RGB,GL_FLOAT,0);
+	for(int i=0;i<4;++i)
+		glTexSubImage2D(GL_TEXTURE_2D,0,0,i,256,1,GL_RGB,GL_FLOAT,&overlayMaps[i][0]);
 	glBindTexture(GL_TEXTURE_2D,0);
 	}
 
@@ -1634,12 +1641,12 @@ bool MetMode::command(const std::vector<std::string>& tokens)
 		{
 		int newPreset=state.preset;
 		if(tokens.size()==1||is(tokens[1],"toggle"))
-			newPreset=state.preset==0?1:0; // Between 500 hPa and the surface; 850 hPa is chosen by name
-		else if(is(tokens[1],"upper")||is(tokens[1],"500"))
+			newPreset=state.preset==0?1:0; // Between the upper level and the surface; the lower level is chosen by name
+		else if(is(tokens[1],"upper")||is(tokens[1],"300")||is(tokens[1],"500"))
 			newPreset=0;
 		else if(is(tokens[1],"surface"))
 			newPreset=1;
-		else if(is(tokens[1],"850"))
+		else if(is(tokens[1],"850")||is(tokens[1],"lower"))
 			newPreset=2;
 		else
 			ok=false;
@@ -2145,6 +2152,7 @@ void MetMode::render(const PTransform& projectionModelview,GLContextData& contex
 	dataItem->surfaceShader.uploadUniform(glIsEnabled(GL_FRAMEBUFFER_SRGB)?1.0f:0.0f);
 	dataItem->surfaceShader.uploadUniform(haveResult&&(haveTarget||state.temperature!=0)?targetOpacity.current:0.0f,contourWidth*0.5f+0.5f,14.0f,overlayKind==2||overlayKind==5?0.0f:1.0f); // Convergence and advection are shaded only, with no zero line
 	dataItem->surfaceShader.uploadUniform(state.shadeSpeed?1.0f:0.0f);
+	dataItem->surfaceShader.uploadUniform(GLfloat(overlayMapRow(overlayKind)));
 	
 	depthImageRenderer->renderSurfaceTemplate(contextData);
 	Shader::unuse();

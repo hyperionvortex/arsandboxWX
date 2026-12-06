@@ -80,7 +80,7 @@ toggle.
 | `latitude <degrees>\|up\|down` | Signed latitude, -90 to 90, in 5 degree steps straight through the equator. Stepping switches Coriolis on |
 | `friction <switch>` | Friction on or off. It acts only at the surface: aloft the switch changes nothing, and the legend says so |
 | `balance geostrophic\|gradient\|toggle` | The wind balance. Gradient wind adds the centrifugal force of curved flow: slower than geostrophic around lows, faster around highs |
-| `preset upper\|850\|surface\|toggle` | What the sand represents: the upper level (300 hPa height), the lower level (850 hPa height), or the surface (sea-level pressure). `toggle` goes between the upper level and the surface |
+| `preset upper\|lower\|surface\|toggle` | What the sand represents: the upper level (300 hPa height), the lower level (850 hPa height), or the surface (sea-level pressure). `toggle` goes between the upper level and the surface |
 | `windSymbols barbs\|arrows\|toggle` | Draw the wind as barbs, or as arrows centered on each point whose length grows with the wind |
 | `temperature off\|gradient\|front\|next` | A fixed temperature field, drawn as dashed, labeled isotherms: colder to the north, either evenly or across a front |
 | `advection <switch>` | Shade temperature advection, in degrees C per day, for the wind as plotted; red is warming. It uses the overlay |
@@ -397,14 +397,17 @@ dependency. The shipped set is listed in `tools/colormaps/catalogue.txt`:
 | Layer | Maps | Where |
 | --- | --- | --- |
 | Height or pressure | viridis (default), cividis, plasma, sarndbox-height, gray | `etc/Met/Colormaps`, cycled by `metColormap next` in the order of `fillColormaps` in `SARndbox.cfg` |
-| Vorticity, convergence | balance | `etc/Met/Colormaps`, chosen by `overlayColormap` |
+| Vorticity | balance: blue to red, cyclonic red | `etc/Met/Colormaps`, chosen by `vorticityColormap` |
+| Convergence | delta (its middle 40%): blue to green, converging green | chosen by `convergenceColormap` |
+| Temperature advection | fusion (reversed): blue to orange-red, warming red | chosen by `advectionColormap` |
+| Challenge difference maps | prinsenvlag (reversed): light blue to orange, sand too high orange | chosen by `differenceColormap` |
 | Topography | topo (sea and land); land-plasma, land-terrain, and land-viridis (land only, so blue on the sand can only be water); plus the stock `etc/HeightColorMap.cpt` | `etc/Met/TopoColormaps`, loaded with the stock command `colorMap Met/TopoColormaps/land-plasma.cpt` or from the control panel |
 
 Stock SARndbox colors the sand in topography mode only when started
 with `-uhm`; without it the sand is white with contour lines.
 
 To change the set, edit the catalogue and run, with a Python that has
-matplotlib and cmocean:
+matplotlib, cmocean, and cmasher:
 
     python3 tools/colormaps/make_colormaps.py
 
@@ -414,7 +417,13 @@ The limits are CIE76 color differences of at least 25 between the two
 ends, 20 between the center and each end, and, for diverging and
 land-and-sea maps, 25 between the points halfway out on each side. The
 limits are a judgment call and the check is a simulation, not a test
-with viewers. Of the maps the build spec names, cmocean's curl fails:
+with viewers. Each overlay has its own map so that a vorticity map
+cannot be taken for a convergence map. The choice is narrow: of the 21
+diverging maps in cmocean and cmasher, only balance, fusion,
+prinsenvlag, and the middle of delta pass, and every one of them has
+blue on one side, because blue against a warm color is what survives
+red-green color blindness. Green against purple or pink (curl, tarn,
+waterlily, viola, holly) fails. Of the maps the build spec names, cmocean's curl fails:
 both its ends are near black (a difference of 6 for a protan viewer).
 `land-terrain` also fails: for a deutan viewer its valley green and its
 mid-level tan differ by only 4. It is shipped because it was asked for,
@@ -431,7 +440,7 @@ carry Apache-style licenses, and balance covers the blue-to-red role.
 | `tools/panel/met_panel.py` | Control panel (Python, GTK 3). A separate program; closing or killing it never stops the sandbox |
 | `tools/challenge/make_target.py` | Development machine only. Makes a challenge target file and its printable maps |
 | `Met/tests/ScoreTarget` | Scores a target against another target or a synthetic surface, with no sandbox running |
-| `tools/colormaps/make_colormaps.py` | Development machine only. Exports the maps listed in `tools/colormaps/catalogue.txt` from matplotlib and cmocean into `etc/Met/Colormaps` and `etc/Met/TopoColormaps`, after the color-vision check |
+| `tools/colormaps/make_colormaps.py` | Development machine only. Exports the maps listed in `tools/colormaps/catalogue.txt` from matplotlib, cmocean, and cmasher into `etc/Met/Colormaps` and `etc/Met/TopoColormaps`, after the color-vision check |
 | `tools/colormaps/cvd.py` | The color-vision check on its own, for any `value R G B` colormap file. Standard library only |
 | `bin/MakeSyntheticFrames` | Writes an analytic sand surface as `.depth`/`.color` files that an unmodified SARndbox plays back with `-f` |
 

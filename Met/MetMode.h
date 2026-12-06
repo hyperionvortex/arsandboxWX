@@ -166,7 +166,11 @@ class MetMode:public GLObject
 	std::string colormapDir;
 	std::vector<std::string> colormapNames;
 	ColorMap fillMaps[2]; // The current fill color map and the one being faded in
-	ColorMap overlayMap;
+	ColorMap overlayMaps[4]; // Diverging color maps for the overlay: vorticity, convergence, sand-minus-target difference, temperature advection
+	static int overlayMapRow(int kind) // Returns which of the overlay color maps an overlay kind uses
+		{
+		return kind==2?1:(kind==3||kind==4?2:(kind==5?3:0));
+		}
 	unsigned int fillMapVersion;
 	double lastColormapChange; // Application time of the last color map change, to limit how fast they can follow each other
 	

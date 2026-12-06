@@ -24,7 +24,7 @@ Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
 
 uniform sampler2D fieldSampler; // Red: field value minus the base-plane value, in field units; green: the quantity the overlay shades; blue: the challenge target's field, like red; alpha: wind speed in kt
 uniform sampler2D fillMapSampler; // Color map for the fill, as a 2-row texture: row 0 is the current map, row 1 the map being faded in
-uniform sampler2D overlayMapSampler; // Diverging color map for the overlay
+uniform sampler2D overlayMapSampler; // Diverging color maps for the overlay, one per row of a 4-row texture
 uniform vec2 fieldSize; // Size of the field texture in texels
 uniform vec4 fillParams; // Fill value at color map start, 1/(value range), fill opacity, cross-fade between the two color maps
 uniform vec4 overlayParams; // Factor from the green channel to overlay value, 1/(overlay value at the ends of the color map), overlay opacity, width of the masked border band in box coordinates
@@ -32,6 +32,7 @@ uniform vec4 contourParams; // 1/(contour interval), contour opacity, line half-
 uniform vec4 baseColor; // Surface color where there is no fill; alpha is the overall brightness, used to fade in from black
 uniform vec4 targetParams; // Opacity of the challenge target's contours, line half-width in pixels, dash period in pixels, 1 if the overlay gets a dashed zero line
 uniform float fillSource; // What the color fill shows: 0 the field, 1 wind speed
+uniform float overlayMapRow; // Which row of the overlay color map texture the current overlay uses
 uniform float linearOutput; // 1 if the frame buffer converts linear colors to sRGB on output, as Vrui's non-linear windows do; 0 otherwise
 
 varying vec2 boxCoord;
@@ -99,7 +100,7 @@ void main()
 		if(edge>=overlayParams.w)
 			{
 			float value=field.y*overlayParams.x*overlayParams.y; // -1 to 1 across the color map
-			vec3 overlay=texture2D(overlayMapSampler,vec2(clamp(0.5+0.5*value,0.0,1.0),0.5)).rgb;
+			vec3 overlay=texture2D(overlayMapSampler,vec2(clamp(0.5+0.5*value,0.0,1.0),(overlayMapRow+0.5)*0.25)).rgb;
 			color=mix(color,overlay,overlayParams.z);
 			
 			/* Never color alone: draw the zero line, dashed so it cannot be mistaken for a contour: */

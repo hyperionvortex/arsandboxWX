@@ -49,7 +49,7 @@ press shows a short notice on the sand saying what changed.
 | W | Shade height / wind speed | Wind speed lights up where the contours are packed |
 | P | Upper level / Surface | Switches to sea-level pressure in hPa, contours every 4 |
 | V | Vorticity shading | Red where the air spins cyclonically, blue the other way, in either hemisphere |
-| N | Convergence shading | Blank for geostrophic wind aloft. Press A for gradient wind: converging upstream of a trough, diverging downstream. At the surface, friction adds convergence into lows |
+| N | Convergence shading | Green where the air converges, blue where it diverges. Blank for geostrophic wind aloft. Press A for gradient wind: converging upstream of a trough, diverging downstream. At the surface, friction adds convergence into lows |
 | B | Wind barbs on / off | |
 | H | H and L markers on / off | |
 | L | Contour labels: off, small, large | |
@@ -98,7 +98,7 @@ liquid to Lava.
 In the panel's "Temperature advection" section, press **Set up the
 exercise**. The sand becomes the lower-level (850 hPa) height surface, dashed lines
 show a fixed temperature field (cold to the north, labeled along the
-left side), and the shading shows temperature advection: red where the
+left side), and the shading shows temperature advection: orange-red where the
 wind is bringing warmer air, blue where it brings colder air.
 
 - Ask students to build a trough and predict where it will warm and
