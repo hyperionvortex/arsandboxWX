@@ -117,8 +117,10 @@ exercise.
 
 In meteorology mode, in the panel's Challenge section:
 
-1. **Load target...** and pick `example-low-and-high.mst` or
-   `example-gfs-2026-11-28.mst` (a real 500 hPa map).
+1. **Load target...** and pick `example-low-and-high.mst`,
+   `example-gfs-2026-11-28.mst` (a real 500 hPa map), or one of the
+   `lesson-*.mst` patterns (tilted troughs, foldover and bent-back
+   ridges).
 2. **Start**, and let students build it. The printable maps are next to
    the target files in `etc/Met/Targets` (the `-contours.pdf` is the
    handout), if you can print them beforehand.

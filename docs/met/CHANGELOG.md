@@ -40,6 +40,9 @@ Changes relative to Augmented Reality Sandbox 5.1 (upstream commit
 - `rain` and `drain` commands, hold-to-rain buttons on the control
   panel, and a `hold` option for keypad keys, so topography mode needs
   no Vrui tool binding.
+- Challenge prep: five lesson patterns (`--lesson`: neutral, positively
+  and negatively tilted troughs, foldover and bent-back ridges), curved
+  trough and ridge axes, and idealized patterns centered on level sand.
 - Temperature advection exercise: an 850 hPa preset, a fixed temperature
   field drawn as dashed isotherms, and advection shading. Friction is
   assumed to have no effect at 850 hPa.

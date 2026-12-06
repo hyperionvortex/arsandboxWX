@@ -102,16 +102,57 @@ check(isinstance(result, dict) and result["factor"] < 1.0 and result["dig"] <= 1
 result = run(os.path.join(work, "shallowbox"), "--no-pdf", "--max-dig", "3", *pattern)
 check(isinstance(result, str), "--max-dig sets the limit for a shallower box")
 
-# Sand conservation:
-result = run(os.path.join(work, "fixed"), "--no-pdf", "--ref-value", "5520", "--feature", "low:0,0,180,900")
-check(isinstance(result, dict) and any("WARNING" in n and "removed" in n for n in result["notes"]), "a fixed base value far above the average warns that sand must be removed")
+# Sand conservation: an idealized pattern is centered on level sand, so what is dug out is what gets piled up
+result = run(os.path.join(work, "balanced"), "--no-pdf", "--feature", "low:0,0,180,900")
+check(isinstance(result, dict) and abs(result["mean_cm"]) < 1.0e-3 and not result["notes"], "an idealized pattern needs no sand added or removed")
 
 # Surface preset:
 result = run(os.path.join(work, "surface"), "--no-pdf", "--preset", "surface", "--feature", "low:0,0,24,400")
-check(isinstance(result, dict) and abs(result["dig"] - (24.0 - (1000.0 - result["ref"])) / 3.2) < 0.75 and result["ref"] % 4.0 == 0.0, "a surface low is scaled at 3.2 hPa per cm")
+check(isinstance(result, dict) and result["ref"] == 1000.0 and 6.0 < result["dig"] < 7.5, "a 24 hPa surface low is scaled at 3.2 hPa per cm (dig %.1f cm)" % (result["dig"] if isinstance(result, dict) else 0.0))
 
 check(abs(mt.vorticity_factor("surface", 45.0, 30.0) / mt.vorticity_factor("surface", 45.0) - 0.75) < 1e-9, "30 degrees of friction lowers the answer key's vorticity to 75%, as in the sandbox")
 check(abs(mt.vorticity_factor("upper", 45.0) - mt.GRAVITY / (2 * mt.EARTH_OMEGA * math.sin(math.radians(45.0))) * 1e5) < 1e-6, "with friction off the factor is g/f")
+
+# Curved axes: a bend of zero is the straight feature, and a bent ridge peaks along its arc
+dx, dy = np.meshgrid(np.linspace(-900.0, 900.0, 61), np.linspace(-900.0, 900.0, 61))
+along0, across0 = mt.axis_coordinates(dx, dy, 20.0, 600.0, 0.0)
+along1, across1 = mt.axis_coordinates(dx, dy, 20.0, 600.0, 1.0e-3)
+check(np.abs(along0 - along1).max() < 0.1 and np.abs(across0 - across1).max() < 0.1, "a vanishing bend gives the straight axis")
+along, across = mt.axis_coordinates(np.array([0.0]), np.array([0.0]), 0.0, 600.0, 80.0)
+check(abs(along[0]) < 1e-9 and abs(across[0]) < 1e-9, "the middle of a bent axis is its origin")
+radius = 2.0 * 600.0 / math.radians(80.0)
+north_end = (radius * (1.0 - math.cos(math.radians(40.0))), radius * math.sin(math.radians(40.0)))  # 600 km along an arc curling east
+along, across = mt.axis_coordinates(np.array([north_end[0]]), np.array([north_end[1]]), 0.0, 600.0, 80.0)
+check(abs(along[0] - 600.0) < 1e-6 and abs(across[0]) < 1e-6 and north_end[0] > 0.0, "with a positive bend the northern end of a north-south axis curls east")
+along, across = mt.axis_coordinates(np.array([-north_end[0]]), np.array([north_end[1]]), 0.0, 600.0, -80.0)
+check(abs(along[0] - 600.0) < 1e-6 and abs(across[0]) < 1e-6, "with a negative bend it curls west")
+
+# The lesson patterns: each fits the sand, balances, and has the shape its name says
+x, y = mt.box_coordinates((160, 120), 3000.0)
+
+
+def trough_axis_shift(name):
+    """East-west position of the lowest height 300 km north of the trough's middle minus that 300 km south of it."""
+    result = run(os.path.join(work, name), "--no-pdf", "--lesson", name)
+    field = result["field"] - (-120.0 * y / 1000.0)  # Take the background gradient back out
+    row = lambda north: int(round((north + 200.0) / (3000.0 / 160) + 60 - 0.5))
+    return x[0, np.argmin(field[row(300.0)])] - x[0, np.argmin(field[row(-300.0)])], result
+
+
+for name in sorted(mt.LESSONS):
+    result = run(os.path.join(work, name), "--no-pdf", "--lesson", name)
+    check(isinstance(result, dict) and result["dig"] < 10.0 and result["ridge"] < 12.0 and abs(result["mean_cm"]) < 1e-3, "lesson %s fits the sand and balances" % name)
+shift, _ = trough_axis_shift("neutral-trough")
+check(abs(shift) < 40.0, "the neutral trough's axis runs north-south")
+shift, _ = trough_axis_shift("positive-tilt-trough")
+check(shift > 150.0, "the positively tilted trough's axis leans east with latitude: northeast to southwest (%.0f km over 600 km)" % shift)
+shift, _ = trough_axis_shift("negative-tilt-trough")
+check(shift < -150.0, "the negatively tilted trough's axis leans west with latitude: northwest to southeast")
+fold = run(os.path.join(work, "fold"), "--no-pdf", "--lesson", "foldover-ridge")["field"]
+back = run(os.path.join(work, "back"), "--no-pdf", "--lesson", "bentback-ridge")["field"]
+check(np.abs(fold - back[:, ::-1]).max() < 1e-6, "the bent-back ridge is the mirror image of the foldover ridge")
+check(isinstance(run(os.path.join(work, "x"), "--no-pdf", "--lesson", "occlusion"), str), "an unknown lesson is an error")
+check(isinstance(run(os.path.join(work, "x"), "--no-pdf", "--lesson", "neutral-trough", "--feature", "low:0,0,100,300"), str), "a lesson cannot be mixed with other sources")
 
 # Bad input:
 check(isinstance(run(os.path.join(work, "x"), "--no-pdf"), str), "no source is an error")
@@ -163,6 +204,8 @@ try:
     check(isinstance(result, dict) and result["latitude"] == 45.0 and "GFS analysis" in result["source"], "a latitude-longitude file becomes a target, with vorticity at the box's latitude")
     if isinstance(result, dict):
         print("        fake analysis: level sand %g m, dig %.1f cm, ridge %.1f cm" % (result["ref"], result["dig"], result["ridge"]))
+    result = run(os.path.join(work, "fixed"), "--no-pdf", "--gfs", os.path.join(work, "fake.nc"), "--center", "45,-95", "--ref-value", "5820")
+    check(isinstance(result, dict) and any("WARNING" in n and "removed" in n for n in result["notes"]), "a fixed base value far above an analysis's average warns that sand must be removed")
     steep = xarray.Dataset({"gh": (("latitude", "longitude"), 5500.0 + 60.0 * (lats[:, None] - 45.0) + 0.0 * lons[None, :])}, coords={"latitude": lats, "longitude": lons})
     steep.to_netcdf(os.path.join(work, "steep.nc"))
     message = run(os.path.join(work, "steep"), "--no-pdf", "--gfs", os.path.join(work, "steep.nc"), "--center", "45,-95")

@@ -25,10 +25,20 @@ Features are placed in km east and north of the box center:
     low:x,y,depth,radius          round low; depth in m or hPa, radius is
     high:x,y,height,radius        the distance at which it has fallen to
                                   61% (one standard deviation)
-    trough:x,y,depth,width,length,angle
-    ridge:x,y,height,width,length,angle
+    trough:x,y,depth,width,length,angle[,bend]
+    ridge:x,y,height,width,length,angle[,bend]
                                   elongated; angle is the direction of the
-                                  long axis in degrees clockwise from north
+                                  long axis in degrees clockwise from north.
+                                  With a bend, the axis is an arc turning by
+                                  that many degrees, clockwise positive, from
+                                  one end to the other
+
+Ready-made lesson patterns (tilted troughs, foldover and bent-back
+ridges):
+
+    make_target.py out/lessons --lesson all
+    make_target.py out/negative --lesson negative-tilt-trough
+    make_target.py --lesson list
 
 Copyright (c) 2026 Met Sandbox contributors. Part of the Met Sandbox,
 free software under the GNU General Public License version 2 or later.
@@ -117,6 +127,38 @@ def box_coordinates(grid_size, map_width_km):
     return np.meshgrid(x, y)
 
 
+def axis_coordinates(dx, dy, angle, length, bend):
+    """Distances along and across a trough or ridge axis through the origin.
+
+    The axis points toward `angle` degrees clockwise from north at its
+    middle. With a bend, it is a circular arc that turns by `bend`
+    degrees, clockwise positive, over the 2 * length centered on the
+    middle; so with angle 0 and a positive bend, the northern end curls
+    toward the east. Across is positive to the right of the axis.
+    """
+    a = math.radians(angle)
+    if abs(bend) < 1.0e-6:
+        return dx * math.sin(a) + dy * math.cos(a), dx * math.cos(a) - dy * math.sin(a)
+    radius = 2.0 * length / math.radians(bend)  # Positive: the center of the arc is to the right of the axis
+    center_x, center_y = math.cos(a) * radius, -math.sin(a) * radius
+    vx, vy = dx - center_x, dy - center_y
+    distance = np.hypot(vx, vy)
+    across = math.copysign(1.0, radius) * (abs(radius) - distance)
+    turn = np.arctan2(vy, vx) - math.atan2(-center_y, -center_x)
+    turn = np.mod(turn + math.pi, 2.0 * math.pi) - math.pi
+    return -radius * turn, across
+
+
+# Ready-made patterns for class exercises: name -> (title, features, gradient, note for the instructor)
+LESSONS = {
+    "neutral-trough": ("Neutral trough", ["trough:0,200,200,300,700,0"], (0.0, -120.0), "The trough axis runs north-south."),
+    "positive-tilt-trough": ("Positively tilted trough", ["trough:0,200,200,300,700,35"], (0.0, -120.0), "The trough axis runs from northeast to southwest."),
+    "negative-tilt-trough": ("Negatively tilted trough", ["trough:0,200,200,300,700,-35"], (0.0, -120.0), "The trough axis runs from northwest to southeast."),
+    "foldover-ridge": ("Foldover ridge", ["ridge:-350,-100,200,280,750,0,80", "low:450,250,150,300"], (0.0, -100.0), "The ridge's northern end curls east, over the top of the low."),
+    "bentback-ridge": ("Bent-back ridge", ["ridge:350,-100,200,280,750,0,-80", "low:-450,250,150,300"], (0.0, -100.0), "The ridge's northern end curls back to the west."),
+}
+
+
 def idealized_field(features, gradient, grid_size, map_width_km):
     """Returns the field's departure from a flat field, in field units."""
     x, y = box_coordinates(grid_size, map_width_km)
@@ -136,12 +178,13 @@ def idealized_field(features, gradient, grid_size, map_width_km):
             cx, cy, amount, radius = numbers
             field += sign * amount * np.exp(-0.5 * ((x - cx) ** 2 + (y - cy) ** 2) / radius**2)
         else:
-            if len(numbers) != 6 or numbers[3] <= 0.0 or numbers[4] <= 0.0:
-                raise TargetError("Feature %r: a %s takes x,y,amount,width,length,angle with positive width and length." % (feature, kind))
-            cx, cy, amount, width, length, angle = numbers
-            a = math.radians(angle)
-            along = (x - cx) * math.sin(a) + (y - cy) * math.cos(a)
-            across = (x - cx) * math.cos(a) - (y - cy) * math.sin(a)
+            if len(numbers) not in (6, 7) or numbers[3] <= 0.0 or numbers[4] <= 0.0:
+                raise TargetError("Feature %r: a %s takes x,y,amount,width,length,angle and optionally bend, with positive width and length." % (feature, kind))
+            cx, cy, amount, width, length, angle = numbers[:6]
+            bend = numbers[6] if len(numbers) == 7 else 0.0
+            if abs(bend) > 300.0:
+                raise TargetError("Feature %r: the bend must be between -300 and 300 degrees." % feature)
+            along, across = axis_coordinates(x - cx, y - cy, angle, length, bend)
             field += sign * amount * np.exp(-0.5 * (across / width) ** 2 - 0.5 * (along / length) ** 2)
     return field
 
@@ -293,7 +336,7 @@ def fit_to_sand(field, preset, ref, scale, interval, max_dig, max_ridge, rescale
         height = height * factor
         notes.append("Pattern shrunk to %.0f%% of its real strength about %g %s to fit the sand." % (factor * 100.0, ref, PRESETS[preset]["units"]))
     mean_cm = float(height.mean())
-    if abs(mean_cm) > 0.5:
+    if abs(mean_cm) > 0.5 * interval / scale + 0.05:  # More than rounding the base value to a contour can explain
         notes.append(
             "WARNING: the target's average is %.1f cm %s the base plane, so building it needs sand %s. A base-plane value near %g would balance."
             % (abs(mean_cm), "above" if mean_cm > 0 else "below", "added" if mean_cm > 0 else "removed", round(mean / interval) * interval)
@@ -449,9 +492,20 @@ def make_target(args):
     sigma1, sigma2 = args.smoothing
     cell_km = args.map_width_km / grid_size[0]
 
+    lesson_note = None
+    if args.lesson:
+        if args.lesson not in LESSONS:
+            raise TargetError("Unknown lesson %r. The lessons are: %s." % (args.lesson, ", ".join(sorted(LESSONS))))
+        if args.feature or args.gradient or args.gfs or args.gfs_time:
+            raise TargetError("--lesson brings its own pattern; leave out --feature, --gradient, --gfs, and --gfs-time.")
+        title, features, lesson_gradient, lesson_note = LESSONS[args.lesson]
+        args.feature = list(features)
+        args.gradient = "%g,%g" % lesson_gradient
+        if args.name == "Challenge":
+            args.name = title
     sources = sum(1 for s in (args.feature or args.gradient, args.gfs, args.gfs_time) if s)
     if sources != 1:
-        raise TargetError("Give exactly one source: --feature/--gradient for an idealized pattern, --gfs for a file, or --gfs-time to download.")
+        raise TargetError("Give exactly one source: --feature/--gradient for an idealized pattern, --lesson for a ready-made one, --gfs for a file, or --gfs-time to download.")
 
     latitude = args.latitude
     if args.gfs or args.gfs_time:
@@ -476,8 +530,10 @@ def make_target(args):
     else:
         gradient = parse_pair(args.gradient, "--gradient") if args.gradient else (0.0, 0.0)
         field = idealized_field(args.feature or [], gradient, grid_size, args.map_width_km)
+        # An idealized pattern has no true level of its own, so center it on level sand: what is dug out is exactly what gets piled up
+        field -= field.mean()
         field += preset["ref"] if args.ref_value is None else args.ref_value
-        source = "idealized pattern"
+        source = "lesson pattern: " + args.lesson if args.lesson else "idealized pattern"
         ref = args.ref_value
         if latitude is None:
             latitude = 45.0
@@ -520,12 +576,15 @@ def make_target(args):
             map_cm = draw_map("%s-%s.pdf" % (args.prefix, kind), kind, info, args.large_print, args.paper)
             files.append("%s-%s.pdf" % (args.prefix, kind))
 
+    if lesson_note:
+        notes = [lesson_note] + notes
     return dict(files=files, ref=ref, dig=dig, ridge=ridge, factor=factor, notes=notes, mean_cm=float(height.mean()), height=height, field=smooth, vorticity=vorticity, map_cm=map_cm, latitude=latitude, source=source)
 
 
 def build_parser():
     parser = argparse.ArgumentParser(description="Makes a Met Sandbox challenge target file and printable maps.", epilog="See the top of this file for examples and the feature syntax.")
-    parser.add_argument("prefix", help="output path without extension, for example targets/cutoff")
+    parser.add_argument("prefix", nargs="?", help="output path without extension, for example targets/cutoff; with --lesson all, each lesson's name is added to it")
+    parser.add_argument("--lesson", help="a ready-made lesson pattern by name, 'all' for every one, or 'list' to see them")
     parser.add_argument("--name", default="Challenge", help="title shown on the map and in the sandbox")
     parser.add_argument("--preset", choices=("upper", "surface"), default="upper", help="500 hPa height (default) or sea-level pressure")
     parser.add_argument("--feature", action="append", help="idealized feature; may be repeated")
@@ -558,6 +617,28 @@ def build_parser():
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
+    if args.lesson == "list":
+        for name in sorted(LESSONS):
+            print("%-22s %s. %s" % (name, LESSONS[name][0], LESSONS[name][3]))
+        return 0
+    if not args.prefix:
+        print("make_target: give an output path, for example targets/cutoff.", file=sys.stderr)
+        return 2
+    if args.lesson == "all":
+        # One target and set of maps per lesson, named after it
+        import copy
+
+        status = 0
+        for name in sorted(LESSONS):
+            one = copy.copy(args)
+            one.lesson = name
+            one.prefix = "%s-%s" % (args.prefix, name)
+            status = max(status, run_one(one))
+        return status
+    return run_one(args)
+
+
+def run_one(args):
     try:
         result = make_target(args)
     except TargetError as err:

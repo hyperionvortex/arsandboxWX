@@ -259,12 +259,29 @@ result and can then show the target.
     tools/challenge/make_target.py etc/Met/Targets/jan15 --gfs gfs.t12z.pgrb2.0p25.anl --center 45,-95
     tools/challenge/make_target.py etc/Met/Targets/jan15 --gfs-time 2026-01-15T12 --center 45,-95
 
+    # Ready-made lesson patterns: tilted troughs, foldover and bent-back ridges
+    tools/challenge/make_target.py --lesson list
+    tools/challenge/make_target.py etc/Met/Targets/lesson --lesson all
+
 It writes `<prefix>.mst`, the target file for the sandbox, and three
 letter-size PDFs: `-contours` (the default handout), `-color`, and
 `-key` (the answer key, with the target's vorticity). `--help` lists
 every option; `--preset surface` makes a sea-level pressure target and
 `--large-print` a large-print map.
 
+- **Lesson patterns.** `--lesson` builds one of five ready-made 500 hPa
+  patterns on a westerly current: a neutral, a positively tilted
+  (axis northeast to southwest), and a negatively tilted (northwest to
+  southeast) trough, a foldover ridge (its northern end curls east over
+  a low), and a bent-back ridge (its mirror image, curling west). They
+  are in `etc/Met/Targets` as `lesson-*`, each with its handout and
+  answer key. The two ridge shapes are one reading of those names;
+  change `LESSONS` near the top of the script if yours differ.
+- **Curved features.** A trough or ridge takes an optional seventh
+  number, the bend: its axis becomes an arc turning by that many
+  degrees, clockwise positive, from one end to the other.
+- **Idealized patterns are centered on level sand,** so what is dug out
+  is exactly what gets piled up.
 - **Sand limits.** The script reports the deepest dig and highest ridge
   each target needs, and stops if they exceed `--max-dig` (default 10 cm)
   or `--max-ridge` (default 12 cm). On the box this was developed on,
