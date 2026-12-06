@@ -53,7 +53,7 @@ MIN_RATE = 2.0 * EARTH_OMEGA * math.sin(math.radians(15.0))
 
 # The sandbox's defaults for each preset (etc/SARndbox.cfg, section Met):
 PRESETS = {
-    "upper": dict(title="500 hPa height", units="m", ref=5520.0, scale=60.0, interval=60.0, fill=(5100.0, 5900.0), force=GRAVITY, friction=0.0),
+    "upper": dict(title="500 hPa height", units="m", ref=5520.0, scale=48.0, interval=60.0, fill=(5040.0, 6000.0), force=GRAVITY, friction=0.0),
     "surface": dict(title="Sea-level pressure", units="hPa", ref=1000.0, scale=4.0, interval=4.0, fill=(972.0, 1028.0), force=100.0 / AIR_DENSITY, friction=30.0),
 }
 

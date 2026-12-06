@@ -22,7 +22,7 @@ with the Met Sandbox; if not, write to the Free Software Foundation,
 Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
 ***********************************************************************/
 
-uniform sampler2D fieldSampler; // Red: field value minus the base-plane value, in field units; green: the quantity the overlay shades; blue: the challenge target's field, like red
+uniform sampler2D fieldSampler; // Red: field value minus the base-plane value, in field units; green: the quantity the overlay shades; blue: the challenge target's field, like red; alpha: wind speed in kt
 uniform sampler2D fillMapSampler; // Color map for the fill, as a 2-row texture: row 0 is the current map, row 1 the map being faded in
 uniform sampler2D overlayMapSampler; // Diverging color map for the overlay
 uniform vec2 fieldSize; // Size of the field texture in texels
@@ -30,7 +30,8 @@ uniform vec4 fillParams; // Fill value at color map start, 1/(value range), fill
 uniform vec4 overlayParams; // Factor from the green channel to overlay value, 1/(overlay value at the ends of the color map), overlay opacity, width of the masked border band in box coordinates
 uniform vec4 contourParams; // 1/(contour interval), contour opacity, line half-width in pixels, base contour half-width in pixels
 uniform vec4 baseColor; // Surface color where there is no fill; alpha is the overall brightness, used to fade in from black
-uniform vec4 targetParams; // Opacity of the challenge target's contours, line half-width in pixels, dash period in pixels, unused
+uniform vec4 targetParams; // Opacity of the challenge target's contours, line half-width in pixels, dash period in pixels, 1 if the overlay gets a dashed zero line
+uniform float fillSource; // What the color fill shows: 0 the field, 1 wind speed
 uniform float linearOutput; // 1 if the frame buffer converts linear colors to sRGB on output, as Vrui's non-linear windows do; 0 otherwise
 
 varying vec2 boxCoord;
@@ -44,7 +45,7 @@ vec4 cubicWeights(float t)
 	return vec4(1.0-3.0*t+3.0*t2-t3,4.0-6.0*t2+3.0*t3,1.0+3.0*t+3.0*t2-3.0*t3,t3)/6.0;
 	}
 
-vec3 sampleField(vec2 coord)
+vec4 sampleField(vec2 coord)
 	{
 	vec2 texel=coord*fieldSize-vec2(0.5);
 	vec2 base=floor(texel);
@@ -57,8 +58,8 @@ vec3 sampleField(vec2 coord)
 	vec2 w1=vec2(wx.z+wx.w,wy.z+wy.w);
 	vec2 o0=(base-vec2(0.5)+vec2(wx.y,wy.y)/w0)/fieldSize;
 	vec2 o1=(base+vec2(1.5)+vec2(wx.w,wy.w)/w1)/fieldSize;
-	return (texture2D(fieldSampler,vec2(o0.x,o0.y)).rgb*w0.x+texture2D(fieldSampler,vec2(o1.x,o0.y)).rgb*w1.x)*w0.y
-	      +(texture2D(fieldSampler,vec2(o0.x,o1.y)).rgb*w0.x+texture2D(fieldSampler,vec2(o1.x,o1.y)).rgb*w1.x)*w1.y;
+	return (texture2D(fieldSampler,vec2(o0.x,o0.y))*w0.x+texture2D(fieldSampler,vec2(o1.x,o0.y))*w1.x)*w0.y
+	      +(texture2D(fieldSampler,vec2(o0.x,o1.y))*w0.x+texture2D(fieldSampler,vec2(o1.x,o1.y))*w1.x)*w1.y;
 	}
 
 float lineCoverage(float level,float halfWidth) // Coverage of an antialiased iso-line at integer values of level
@@ -80,13 +81,13 @@ void main()
 		return;
 		}
 	
-	vec3 field=sampleField(boxCoord);
+	vec4 field=sampleField(boxCoord);
 	vec3 color=baseColor.rgb;
 	
 	/* Color fill, tied to fixed physical values: */
 	if(fillParams.z>0.0)
 		{
-		float t=clamp((field.x-fillParams.x)*fillParams.y,0.0,1.0);
+		float t=clamp(((fillSource>0.5?field.w:field.x)-fillParams.x)*fillParams.y,0.0,1.0);
 		vec3 fill=mix(texture2D(fillMapSampler,vec2(t,0.25)).rgb,texture2D(fillMapSampler,vec2(t,0.75)).rgb,fillParams.w);
 		color=mix(color,fill,fillParams.z);
 		}
@@ -105,7 +106,7 @@ void main()
 			float valueSlope=fwidth(value);
 			float zero=valueSlope<1.0e-5?0.0:1.0-smoothstep(0.5,1.5,abs(value)/valueSlope);
 			float dash=step(0.5,fract((gl_FragCoord.x+gl_FragCoord.y)/12.0));
-			color=mix(color,vec3(0.0),zero*dash*overlayParams.z);
+			color=mix(color,vec3(0.0),zero*dash*overlayParams.z*targetParams.w);
 			}
 		else
 			color=mix(color,vec3(0.25),overlayParams.z);

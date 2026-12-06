@@ -51,7 +51,7 @@ if isinstance(result, dict):
     check(all(os.path.getsize(f) > 1000 for f in result["files"]) and len(result["files"]) == 4, "the target file and three maps are written")
     check(result["ref"] == 5520.0, "level sand stands for the average rounded to a contour (5520 m)")
     check(abs(result["mean_cm"]) <= 0.5, "the average sand height is within half a contour of level (%.2f cm)" % result["mean_cm"])
-    check(abs(result["dig"] - 4.0) < 0.2, "the dig depth is reported (%.1f cm for a 240 m low)" % result["dig"])
+    check(abs(result["dig"] - 5.0) < 0.25, "the dig depth is reported (%.1f cm for a 240 m low)" % result["dig"])
     check(not result["notes"], "no warnings for a target that fits")
 
     # The same numbers come back from the C++ reader and field code:
@@ -92,12 +92,12 @@ if isinstance(result, dict):
         pass
 
 # Targets the sand cannot reach:
-message = run(os.path.join(work, "deep"), "--no-pdf", "--feature", "low:0,0,900,400")
+message = run(os.path.join(work, "deep"), "--no-pdf", "--feature", "low:0,0,720,400")
 check(isinstance(message, str) and "digging" in message and "--rescale" in message, "a low deeper than the sand stops with a clear message")
 check(not os.path.exists(os.path.join(work, "deep.mst")), "and writes no target file")
 message = run(os.path.join(work, "tall"), "--no-pdf", "--feature", "high:0,0,900,300")
 check(isinstance(message, str) and "ridge" in message, "a ridge taller than practical stops too")
-result = run(os.path.join(work, "deep"), "--no-pdf", "--feature", "low:0,0,900,400", "--rescale")
+result = run(os.path.join(work, "deep"), "--no-pdf", "--feature", "low:0,0,720,400", "--rescale")
 check(isinstance(result, dict) and result["factor"] < 1.0 and result["dig"] <= 10.0 + 1e-6 and any("shrunk" in n for n in result["notes"]), "--rescale shrinks it to fit and says by how much")
 result = run(os.path.join(work, "shallowbox"), "--no-pdf", "--max-dig", "3", *pattern)
 check(isinstance(result, str), "--max-dig sets the limit for a shallower box")

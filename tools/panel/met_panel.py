@@ -42,7 +42,9 @@ SHORTCUTS = {
     "o": ("coriolis toggle", "Coriolis on / off"),
     "e": ("hemisphere", "Other hemisphere"),
     "r": ("friction toggle", "Friction on / off"),
-    "k": ("metColormap next", "Next colormap"),
+    "k": ("colors next", "Next colormap (either mode)"),
+    "a": ("balance toggle", "Geostrophic / Gradient wind"),
+    "w": ("shading toggle", "Shade height / wind speed"),
     "i": ("metContourInterval next", "Next contour interval"),
     "z": ("pause", "Freeze / release sand reading"),
     "0": ("reset", "Reset to the profile's defaults"),
@@ -61,6 +63,7 @@ class Panel(Gtk.Window):
         self.pipe_fd = None
         self.status = {}
         self.updating = False  # True while widgets are being set from the status file
+        self.mode_frames = []  # (frame, mode it belongs to or None for both)
         self.set_border_width(8)
         self.connect("key-press-event", self.on_key)
 
@@ -98,6 +101,8 @@ class Panel(Gtk.Window):
         button = Gtk.Button(label="Other hemisphere   [E]")
         button.connect("clicked", lambda b: self.send("hemisphere"))
         box.pack_start(button, False, False, 0)
+        box.pack_start(Gtk.Label(label="Wind balance   [A]", xalign=0), False, False, 0)
+        self.balance = self.radio_row(box, [("geostrophic", "Geostrophic"), ("gradient", "Gradient wind")], lambda v: "balance " + v)
         self.friction = Gtk.CheckButton(label="Friction   [R]")
         self.friction.connect("toggled", self.on_switch, "friction")
         box.pack_start(self.friction, False, False, 0)
@@ -117,7 +122,9 @@ class Panel(Gtk.Window):
         self.colormap = Gtk.Label(xalign=0)
         box.pack_start(self.colormap, False, False, 0)
         button = Gtk.Button(label="Next colormap   [K]")
-        button.connect("clicked", lambda b: self.send("metColormap next"))
+        button.connect("clicked", lambda b: self.send("colors next"))
+        box.pack_start(Gtk.Label(label="Color fill shows   [W]", xalign=0), False, False, 0)
+        self.shading = self.radio_row(box, [("height", "Height or pressure"), ("speed", "Wind speed")], lambda v: "shading " + v)
         box.pack_start(button, False, False, 0)
 
         # Smoothing
@@ -178,10 +185,13 @@ class Panel(Gtk.Window):
         row = Gtk.Box(spacing=8)
         box.pack_start(row, False, False, 0)
         row.pack_start(Gtk.Label(label="Elevation colors", xalign=0), False, False, 0)
-        colors = Gtk.ComboBoxText()
+        self.topo_colors = colors = Gtk.ComboBoxText()
         for name, label in (("HeightColorMap.cpt", "Stock (sea and land)"), ("Met/TopoColormaps/land-plasma.cpt", "Land only: plasma"), ("Met/TopoColormaps/land-terrain.cpt", "Land only: terrain"), ("Met/TopoColormaps/land-viridis.cpt", "Land only: viridis"), ("Met/TopoColormaps/topo.cpt", "Ocean chart (sea and land)")):
             colors.append(name, label)
-        colors.connect("changed", lambda c: None if c.get_active_id() is None else self.send("colorMap " + c.get_active_id()))
+        colors.connect("changed", lambda c: None if self.updating or c.get_active_id() is None else self.send("colors " + c.get_active_id()))
+        button = Gtk.Button(label="Next elevation colors   [K]")
+        button.connect("clicked", lambda b: self.send("colors next"))
+        box.pack_start(button, False, False, 0)
         row.pack_start(colors, True, True, 0)
         row = Gtk.Box(spacing=8)
         box.pack_start(row, False, False, 0)
@@ -223,6 +233,9 @@ class Panel(Gtk.Window):
 
     def group(self, parent, title):
         frame = Gtk.Frame(label=title)
+        # Sections that belong to one mode are shown only in that mode
+        mode = {"Topography mode": "topo", "Mode": None, "System": None}.get(title, "met")
+        self.mode_frames.append((frame, mode))
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         box.set_border_width(6)
         frame.add(box)
@@ -348,6 +361,15 @@ class Panel(Gtk.Window):
                 self.preset[status["preset"]].set_active(True)
             for key, check in self.layer_checks.items():
                 check.set_active(on(key))
+            for frame, mode in self.mode_frames:
+                frame.set_visible(mode is None or mode == status.get("mode"))
+            if status.get("balance") in self.balance:
+                self.balance[status["balance"]].set_active(True)
+            if status.get("shading") in self.shading:
+                self.shading[status["shading"]].set_active(True)
+            if "topoColormap" in status:
+                self.topo_colors.set_active_id(status["topoColormap"])
+            self.friction.set_label("Friction   [R]" if status.get("frictionApplies", "yes") == "yes" else "Friction   [R]   (no effect aloft)")
             self.coriolis.set_active(on("coriolis"))
             self.friction.set_active(on("friction"))
             focus = self.get_focus()

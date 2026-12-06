@@ -79,7 +79,10 @@ toggle.
 | `coriolis <switch>` | Coriolis on or off; off sends the flow straight into lows |
 | `hemisphere` | Jumps to the same latitude in the other hemisphere |
 | `latitude <degrees>\|up\|down` | Signed latitude, -90 to 90, in 5 degree steps straight through the equator. Stepping switches Coriolis on |
-| `friction <switch>` | Friction on or off |
+| `friction <switch>` | Friction on or off. It acts only at the surface: aloft the switch changes nothing, and the legend says so |
+| `balance geostrophic\|gradient\|toggle` | The wind balance. Gradient wind adds the centrifugal force of curved flow: slower than geostrophic around lows, faster around highs |
+| `shading height\|speed\|toggle` | What the color fill shows: the field itself, or wind speed from 0 to `speedFillMax` kt |
+| `colors next\|<name>` | The colormap key for both modes: steps the fill colormaps in meteorology mode and the elevation colormaps (`topoColormaps` in `SARndbox.cfg`) in topography mode |
 | `frictionAngle <degrees>\|up\|down` | Cross-contour angle, 0 to 85, in 5 degree steps. Stepping switches friction on |
 | `fill`, `contours`, `barbs`, `markers`, `labels`, `legend`, `frameTime` `<switch>` | Layers |
 | `vorticity <switch>`, `convergence <switch>` | The shaded overlay. They share one overlay, so switching one on switches the other off |
@@ -158,19 +161,65 @@ slower than an RTX 3060.
 
 ### Wind balance
 
-Steady balance of pressure gradient force G, Coriolis, and linear
-friction: `V = (r G - f k x G) / (f^2 + r^2)`. Speed is
-`|G| / sqrt(f^2 + r^2)`, and the wind crosses contours toward lower
-values at `arctan(r / f)`. Vorticity is `f c lap / (f^2 + r^2)` and
-convergence is `+ r c lap / (f^2 + r^2)`, where `lap` is the Laplacian of
-the field and `c` is g for the upper-air preset and 1/rho for the
-surface preset.
+**Geostrophic, with friction at the surface.** Steady balance of
+pressure gradient force G, Coriolis, and linear friction:
+`V = (r G - f k x G) / (f^2 + r^2)`. Speed is `|G| / sqrt(f^2 + r^2)`,
+and the wind crosses contours toward lower values at `arctan(r / f)`.
+`c` in G is g for the upper-air preset and 1/rho for the surface preset.
+
+**Friction is felt only near the ground.** Each preset says whether
+friction acts at its level: yes at the surface, no at 500 hPa. Aloft the
+friction switch still toggles, and the legend reads "Friction ON: no
+effect aloft", but r stays zero, so students see that nothing changes.
+
+**Gradient wind** (`balance gradient`) keeps the direction and scales
+the speed by `2 / (1 + sqrt(1 + 4 c T / f^2))`, where T is the field's
+second derivative along its own contour (contour curvature times
+gradient magnitude, positive around lows). That is the solution of
+`K V^2 + |f| V = |f| Vg` that tends to Vg for straight flow: winds are
+subgeostrophic around lows and supergeostrophic around highs. Around a
+high there is no balance once `4 c T / f^2` falls below -1, where the
+ratio would be 2; within 0.3 of that limit the square root's argument
+is rounded off so the ratio reaches 2 with a finite slope. With
+Coriolis off there is no adjustment.
+
+**Vorticity** is geostrophic: `f c lap / (f^2 + r^2)`, with `lap` the
+Laplacian of the more strongly smoothed field.
+
+**Convergence** is the negative divergence of the wind as plotted,
+taken by finite differences from the more strongly smoothed field. So:
+
+- geostrophic wind aloft shows none, which is the point;
+- gradient wind aloft converges upstream of a trough and diverges
+  downstream of it;
+- at the surface, friction turns the wind into lows, and convergence
+  there is `r c lap / (f^2 + r^2)` plus the gradient wind's share.
+
+It is shaded only, with no zero line.
 
 Friction is set as the cross-contour angle. To keep winds bounded where
 f is zero or small, `sqrt(f^2 + r^2)` is never allowed below `minRate`
 (by default the Coriolis parameter at 15 degrees latitude). Below that
 latitude, and with Coriolis off, friction is raised to make up the
 difference, and the legend shows the angle that actually results.
+
+### Scales
+
+Level sand is 5520 m, and each cm of sand is 48 m, so the floor of the
+box this was developed on (10 cm down) is 5040 m and a 10 cm pile is
+6000 m; the color fill runs from 5040 to 6000 m. The box's long side is
+3000 km. On recordings of that box at 45 degrees latitude, geostrophic
+winds came out as follows:
+
+| Sand | Median | Strongest |
+| --- | --- | --- |
+| Flattened by hand (0.5 cm standard deviation) | 13 kt | 40 kt |
+| A trough and ridge | 63 kt | 132 kt |
+| The steepest hole and pile the box allows | | 195 kt |
+
+All of these scale together: a smaller `upperAirScale` lowers every
+wind by the same factor. Sand flattened by hand still gives 10 to 15 kt,
+because half a cm of sand is 24 m of height.
 
 ## Challenge mode
 

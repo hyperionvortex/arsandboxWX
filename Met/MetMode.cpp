@@ -507,7 +507,7 @@ void MetMode::updateBarbs(void)
 			double by=y0+double(iy)*spacing;
 			double gx=(bx+boxSize[0]*0.5)*cellsPerCm-0.5;
 			double gy=(by+boxSize[1]*0.5)*cellsPerCm-0.5;
-			Wind wind=calcWind(fields.gradX.sample(gx,gy),fields.gradY.sample(gx,gy),preset,state.dynamics);
+			Wind wind=calcWind(fields.gradX.sample(gx,gy),fields.gradY.sample(gx,gy),fields.curvature.sample(gx,gy),preset,state.dynamics);
 			double speed=wind.speed();
 			int& step=barbSteps[size_t(iy)*size_t(nx)+size_t(ix)];
 			step=barbStep(speed*msToKnots,step);
@@ -604,7 +604,7 @@ void MetMode::drawLegend(bool linearOutput) const
 	font->setVAlignment(GLFont::VCenter);
 	font->setBackgroundColor(GLFont::Color(0.0f,0.0f,0.0f,alpha)); // The font modulates the whole string by its background opacity
 	font->setForegroundColor(GLFont::Color(1.0f,1.0f,1.0f,alpha));
-	char text[160];
+	char text[256];
 	
 	/* Top row: what the sand represents, and the wind balance: */
 	float y=bottom+rowHeight*1.5f;
@@ -630,10 +630,13 @@ void MetMode::drawLegend(bool linearOutput) const
 		snprintf(dynamics,sizeof(dynamics),"Coriolis OFF");
 	else
 		snprintf(dynamics,sizeof(dynamics),"Coriolis ON  %g %s",fabs(lat),lat>0.0?"N":(lat<0.0?"S":""));
-	if(state.dynamics.r()>0.0)
-		snprintf(text,sizeof(text),"%s   Friction %s: wind crosses contours at %.0f deg",dynamics,state.dynamics.friction?"ON":"(minimum)",state.dynamics.crossAngle());
+	const char* balance=state.dynamics.gradient?"Gradient wind":"Geostrophic wind";
+	if(state.dynamics.friction&&!preset.frictionApplies())
+		snprintf(text,sizeof(text),"%s   %s   Friction ON: no effect aloft",balance,dynamics);
+	else if(state.dynamics.r(preset.frictionApplies())>0.0)
+		snprintf(text,sizeof(text),"%s   %s   Friction %s: wind crosses contours at %.0f deg",balance,dynamics,state.dynamics.friction?"ON":"(minimum)",state.dynamics.crossAngle(preset.frictionApplies()));
 	else
-		snprintf(text,sizeof(text),"%s   Friction OFF",dynamics);
+		snprintf(text,sizeof(text),"%s   %s   Friction OFF",balance,dynamics);
 	if(draw)
 		if(draw)
 			font->drawString(GLFont::Vector(x,y,0.0f),text);
@@ -654,7 +657,9 @@ void MetMode::drawLegend(bool linearOutput) const
 		if(!show)
 			continue;
 		const ColorMap& map=bar==0?fillMaps[colormapFade.current>0.5f?1:0]:overlayMap;
-		if(bar==0)
+		if(bar==0&&state.shadeSpeed)
+			snprintf(text,sizeof(text),"0");
+		else if(bar==0)
 			snprintf(text,sizeof(text),"%g",state.fillRange[state.preset][0]);
 		else
 			snprintf(text,sizeof(text),"%g",overlayKind==3?-differenceIntervals*preset.contourInterval:-overlayMax);
@@ -672,12 +677,14 @@ void MetMode::drawLegend(bool linearOutput) const
 			}
 		glEnd();
 		x+=barLength+margin*0.5f;
-		if(bar==0)
+		if(bar==0&&state.shadeSpeed)
+			snprintf(text,sizeof(text),"%g kt wind speed",speedFillMax);
+		else if(bar==0)
 			snprintf(text,sizeof(text),"%g %s",state.fillRange[state.preset][1],preset.units());
 		else if(overlayKind==3)
 			snprintf(text,sizeof(text),"+%g %s sand minus target",differenceIntervals*preset.contourInterval,preset.units());
 		else
-			snprintf(text,sizeof(text),"+%g x1e-5/s %s",overlayMax,overlayKind==4?"vorticity, sand minus target":(overlayKind==2?"convergence (rising air)":"vorticity"));
+			snprintf(text,sizeof(text),"+%g x1e-5/s %s",overlayMax,overlayKind==4?"vorticity, sand minus target":(overlayKind==2?(preset.frictionApplies()?"convergence (rising air)":"convergence"):"vorticity"));
 		if(draw)
 			font->drawString(GLFont::Vector(x,y,0.0f),text);
 		x+=font->calcStringSize(text)[0]+margin*3.0f;
@@ -720,6 +727,45 @@ void MetMode::drawLegend(bool linearOutput) const
 		font->setHAlignment(GLFont::Right);
 		font->drawString(GLFont::Vector(-left-margin,y,0.0f),text);
 		}
+	}
+
+void MetMode::drawNorthArrow(void) const
+	{
+	/* North is the far wall, whatever the hemisphere; say so in the far right corner, inside the masked border band: */
+	GLfloat alpha=brightness.current;
+	float band=float(borderWidth/mapWidth*boxSize[0]);
+	float size=band*0.8f;
+	float cx=float(boxSize[0]*0.5)-band*0.5f,cy=float(boxSize[1]*0.5)-band*0.5f;
+	
+	/* A dark patch, as under all text: */
+	glColor4f(0.0f,0.0f,0.0f,0.8f*alpha);
+	glBegin(GL_QUADS);
+	glVertex3f(cx-size*0.75f,cy-size*0.55f,0.0f);
+	glVertex3f(cx+size*0.5f,cy-size*0.55f,0.0f);
+	glVertex3f(cx+size*0.5f,cy+size*0.55f,0.0f);
+	glVertex3f(cx-size*0.75f,cy+size*0.55f,0.0f);
+	glEnd();
+	
+	/* The arrow, pointing at the far wall: */
+	glColor4f(1.0f,1.0f,1.0f,alpha);
+	glLineWidth(barbLineWidth+1.0f);
+	glBegin(GL_LINES);
+	glVertex3f(cx+size*0.2f,cy-size*0.4f,0.0f);
+	glVertex3f(cx+size*0.2f,cy+size*0.25f,0.0f);
+	glEnd();
+	glBegin(GL_TRIANGLES);
+	glVertex3f(cx+size*0.2f,cy+size*0.45f,0.0f);
+	glVertex3f(cx+size*0.02f,cy+size*0.12f,0.0f);
+	glVertex3f(cx+size*0.38f,cy+size*0.12f,0.0f);
+	glEnd();
+	
+	/* The letter: */
+	font->setTextHeight(size*0.6f);
+	font->setHAlignment(GLFont::Center);
+	font->setVAlignment(GLFont::VCenter);
+	font->setBackgroundColor(GLFont::Color(0.0f,0.0f,0.0f,alpha));
+	font->setForegroundColor(GLFont::Color(1.0f,1.0f,1.0f,alpha));
+	font->drawString(GLFont::Vector(cx-size*0.35f,cy,0.0f),"N");
 	}
 
 void MetMode::drawChallengeStrip(void) const
@@ -793,7 +839,10 @@ void MetMode::writeStatus(void)
 	status<<"latitude "<<state.dynamics.latitude<<std::endl;
 	status<<"friction "<<(state.dynamics.friction?"on":"off")<<std::endl;
 	status<<"frictionAngle "<<state.dynamics.frictionAngle<<std::endl;
-	status<<"crossAngle "<<state.dynamics.crossAngle()<<std::endl;
+	status<<"crossAngle "<<state.dynamics.crossAngle(preset.frictionApplies())<<std::endl;
+	status<<"balance "<<(state.dynamics.gradient?"gradient":"geostrophic")<<std::endl;
+	status<<"shading "<<(state.shadeSpeed?"speed":"height")<<std::endl;
+	status<<"frictionApplies "<<(preset.frictionApplies()?"yes":"no")<<std::endl;
 	status<<"fill "<<(state.fill?"on":"off")<<std::endl;
 	status<<"contours "<<(state.contours?"on":"off")<<std::endl;
 	status<<"barbs "<<(state.barbs?"on":"off")<<std::endl;
@@ -856,10 +905,10 @@ MetMode::MetMode(const Misc::ConfigurationFileSection& cfg,const std::string& co
 	state.preset=is(cfg.retrieveValue<std::string>("./preset","upper"),"surface")?1:0;
 	state.presets[0]=Preset::upperAir();
 	state.presets[0].refValue=cfg.retrieveValue<double>("./upperAirBaseValue",5520.0);
-	state.presets[0].scalePerCm=cfg.retrieveValue<double>("./upperAirScale",60.0);
+	state.presets[0].scalePerCm=cfg.retrieveValue<double>("./upperAirScale",48.0);
 	state.presets[0].contourInterval=cfg.retrieveValue<double>("./upperAirContourInterval",60.0);
-	state.fillRange[0][0]=cfg.retrieveValue<double>("./upperAirFillMin",5100.0);
-	state.fillRange[0][1]=cfg.retrieveValue<double>("./upperAirFillMax",5900.0);
+	state.fillRange[0][0]=cfg.retrieveValue<double>("./upperAirFillMin",5040.0);
+	state.fillRange[0][1]=cfg.retrieveValue<double>("./upperAirFillMax",6000.0);
 	state.presets[1]=Preset::surface();
 	state.presets[1].refValue=cfg.retrieveValue<double>("./surfaceBaseValue",1000.0);
 	state.presets[1].scalePerCm=cfg.retrieveValue<double>("./surfaceScale",4.0);
@@ -894,6 +943,9 @@ MetMode::MetMode(const Misc::ConfigurationFileSection& cfg,const std::string& co
 	state.dynamics.friction=state.preset==1;
 	
 	overlayMax=cfg.retrieveValue<double>("./overlayMax",20.0);
+	speedFillMax=cfg.retrieveValue<double>("./speedFillMax",150.0);
+	state.shadeSpeed=cfg.retrieveValue<bool>("./shadeSpeed",false);
+	state.dynamics.gradient=cfg.retrieveValue<bool>("./gradientWind",false);
 	borderWidth=cfg.retrieveValue<double>("./borderWidth",150.0);
 	contourWidth=cfg.retrieveValue<float>("./contourWidth",1.5f);
 	baseContourWidth=cfg.retrieveValue<float>("./baseContourWidth",3.5f);
@@ -1000,6 +1052,7 @@ void MetMode::initContext(GLContextData& contextData) const
 	dataItem->surfaceShader.setUniformLocation("baseColor");
 	dataItem->surfaceShader.setUniformLocation("linearOutput");
 	dataItem->surfaceShader.setUniformLocation("targetParams");
+	dataItem->surfaceShader.setUniformLocation("fillSource");
 	
 	/* Create the field texture: */
 	glBindTexture(GL_TEXTURE_2D,dataItem->fieldTexture);
@@ -1007,7 +1060,7 @@ void MetMode::initContext(GLContextData& contextData) const
 	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
 	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
-	glTexImage2D(GL_TEXTURE_2D,0,GL_RGB32F_ARB,gridSize[0],gridSize[1],0,GL_RGB,GL_FLOAT,0);
+	glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA32F_ARB,gridSize[0],gridSize[1],0,GL_RGBA,GL_FLOAT,0);
 	
 	/* Create the color map textures: */
 	glBindTexture(GL_TEXTURE_2D,dataItem->fillMapTexture);
@@ -1356,6 +1409,32 @@ bool MetMode::command(const std::vector<std::string>& tokens)
 		{
 		Vrui::getWindow(0)->requestScreenshot(tokens[1].c_str());
 		}
+	else if(is(c,"balance"))
+		{
+		/* The wind balance: geostrophic, or gradient wind, which adds the centrifugal force of curved flow: */
+		if(tokens.size()==1||is(tokens[1],"toggle"))
+			state.dynamics.gradient=!state.dynamics.gradient;
+		else if(is(tokens[1],"gradient"))
+			state.dynamics.gradient=true;
+		else if(is(tokens[1],"geostrophic"))
+			state.dynamics.gradient=false;
+		else
+			ok=false;
+		barbSteps.clear();
+		}
+	else if(is(c,"shading"))
+		{
+		/* What the color fill shows: the field itself, or wind speed: */
+		if(tokens.size()==1||is(tokens[1],"toggle"))
+			state.shadeSpeed=!state.shadeSpeed;
+		else if(is(tokens[1],"speed"))
+			state.shadeSpeed=true;
+		else if(is(tokens[1],"height")||is(tokens[1],"field"))
+			state.shadeSpeed=false;
+		else
+			ok=false;
+		state.fill=true;
+		}
 	else if(is(c,"dumpFields")&&tokens.size()==2)
 		{
 		/* Write the current CPU fields as text, for analysis outside the sandbox: */
@@ -1504,20 +1583,28 @@ void MetMode::render(const PTransform& projectionModelview,GLContextData& contex
 		const Fields& fields=results.getLockedValue().fields;
 		size_t numTexels=fields.value.values.size();
 		bool useTarget=haveTarget&&targetFields.value.values.size()==numTexels;
-		std::vector<GLfloat> texels(numTexels*3);
+		std::vector<GLfloat> texels(numTexels*4);
+		
+		/* Convergence is the negative divergence of the wind as it is plotted, which depends on the balance and on friction: */
+		Grid divergence;
+		if(overlayKind==2)
+			calcDivergence(fields,preset,state.dynamics,divergence);
 		for(size_t i=0;i<numTexels;++i)
 			{
-			/* Red: the field; green: what the overlay shades; blue: the target's field: */
-			texels[i*3]=GLfloat(double(fields.value.values[i])-preset.refValue);
-			if(overlayKind==3)
-				texels[i*3+1]=useTarget?fields.value.values[i]-targetFields.value.values[i]:0.0f;
+			/* Red: the field; green: what the overlay shades; blue: the target's field; alpha: wind speed in kt: */
+			texels[i*4]=GLfloat(double(fields.value.values[i])-preset.refValue);
+			if(overlayKind==2)
+				texels[i*4+1]=-divergence.values[i];
+			else if(overlayKind==3)
+				texels[i*4+1]=useTarget?fields.value.values[i]-targetFields.value.values[i]:0.0f;
 			else if(overlayKind==4)
-				texels[i*3+1]=useTarget?fields.laplacian.values[i]-targetFields.laplacian.values[i]:0.0f;
+				texels[i*4+1]=useTarget?fields.laplacian.values[i]-targetFields.laplacian.values[i]:0.0f;
 			else
-				texels[i*3+1]=fields.laplacian.values[i];
-			texels[i*3+2]=useTarget?GLfloat(double(targetFields.value.values[i])-preset.refValue):0.0f;
+				texels[i*4+1]=fields.laplacian.values[i];
+			texels[i*4+2]=useTarget?GLfloat(double(targetFields.value.values[i])-preset.refValue):0.0f;
+			texels[i*4+3]=GLfloat(calcWind(fields.gradX.values[i],fields.gradY.values[i],fields.curvature.values[i],preset,state.dynamics).speed()*msToKnots);
 			}
-		glTexSubImage2D(GL_TEXTURE_2D,0,0,0,gridSize[0],gridSize[1],GL_RGB,GL_FLOAT,&texels[0]);
+		glTexSubImage2D(GL_TEXTURE_2D,0,0,0,gridSize[0],gridSize[1],GL_RGBA,GL_FLOAT,&texels[0]);
 		dataItem->fieldVersion=fieldVersion;
 		}
 	
@@ -1534,14 +1621,18 @@ void MetMode::render(const PTransform& projectionModelview,GLContextData& contex
 	/* Upload the display settings: */
 	dataItem->surfaceShader.uploadUniform(GLfloat(gridSize[0]),GLfloat(gridSize[1]));
 	const double* range=state.fillRange[state.preset];
-	dataItem->surfaceShader.uploadUniform(GLfloat(range[0]-preset.refValue),GLfloat(1.0/(range[1]-range[0])),haveResult?fillOpacity.current:0.0f,colormapFade.current);
-	double overlayFactor=overlayKind==3?1.0:(overlayKind==2?calcConvergence(1.0,preset,state.dynamics):calcVorticity(1.0,preset,state.dynamics))*1.0e5;
+	if(state.shadeSpeed)
+		dataItem->surfaceShader.uploadUniform(0.0f,GLfloat(1.0/speedFillMax),haveResult?fillOpacity.current:0.0f,colormapFade.current);
+	else
+		dataItem->surfaceShader.uploadUniform(GLfloat(range[0]-preset.refValue),GLfloat(1.0/(range[1]-range[0])),haveResult?fillOpacity.current:0.0f,colormapFade.current);
+	double overlayFactor=overlayKind==3?1.0:(overlayKind==2?1.0:calcVorticity(1.0,preset,state.dynamics))*1.0e5;
 	double overlayEnd=overlayKind==3?differenceIntervals*preset.contourInterval:overlayMax;
 	dataItem->surfaceShader.uploadUniform(GLfloat(overlayFactor),GLfloat(1.0/overlayEnd),haveResult?overlayOpacity.current:0.0f,GLfloat(borderWidth/mapWidth));
 	dataItem->surfaceShader.uploadUniform(GLfloat(1.0/preset.contourInterval),haveResult?contourOpacity.current:0.0f,contourWidth*0.5f,baseContourWidth*0.5f);
 	dataItem->surfaceShader.uploadUniform(1.0f,1.0f,1.0f,brightness.current);
 	dataItem->surfaceShader.uploadUniform(glIsEnabled(GL_FRAMEBUFFER_SRGB)?1.0f:0.0f);
-	dataItem->surfaceShader.uploadUniform(haveResult&&haveTarget?targetOpacity.current:0.0f,contourWidth*0.5f+0.5f,14.0f,0.0f);
+	dataItem->surfaceShader.uploadUniform(haveResult&&haveTarget?targetOpacity.current:0.0f,contourWidth*0.5f+0.5f,14.0f,overlayKind==2?0.0f:1.0f); // Convergence is shaded only, with no zero line
+	dataItem->surfaceShader.uploadUniform(state.shadeSpeed?1.0f:0.0f);
 	
 	depthImageRenderer->renderSurfaceTemplate(contextData);
 	Shader::unuse();
@@ -1629,6 +1720,7 @@ void MetMode::render(const PTransform& projectionModelview,GLContextData& contex
 	
 	if(legendOpacity.current>0.0f)
 		drawLegend(glIsEnabled(GL_FRAMEBUFFER_SRGB));
+	drawNorthArrow();
 	if(challengeOpacity.current>0.0f&&haveTarget)
 		drawChallengeStrip();
 	

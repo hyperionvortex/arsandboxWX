@@ -40,6 +40,18 @@ Changes relative to Augmented Reality Sandbox 5.1 (upstream commit
 - `rain` and `drain` commands, hold-to-rain buttons on the control
   panel, and a `hold` option for keypad keys, so topography mode needs
   no Vrui tool binding.
+- Friction acts only at the surface: at 500 hPa the switch changes
+  nothing and the legend says "no effect aloft".
+- Gradient wind balance (`balance`), alongside geostrophic.
+- Convergence is now the divergence of the wind as plotted: none for
+  geostrophic wind aloft, the trough-and-ridge pattern for gradient
+  wind, and frictional convergence at the surface. Shaded only.
+- Wind speed shading (`shading speed`).
+- A north arrow in the far right corner.
+- 500 hPa scale changed from 60 to 48 m per cm of sand, and the fill
+  range to 5040 to 6000 m.
+- One colormap key for both modes (`colors next`), and a control panel
+  that shows only the current mode's sections.
 - The legend's two rows are centered along the near wall.
 - The launch scripts switch off Vrui's gamma correction, which made the
   stock elevation colors and water pale.

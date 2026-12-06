@@ -244,8 +244,11 @@ double gradientWindFactor(double curvature,const Preset& preset,const Dynamics& 
 	curvature term T = K |grad F|, the solution that tends to Vg for
 	straight flow is V/Vg = 2/(1 + sqrt(1 + 4 c T/f^2)). Around a low the
 	ratio is below 1. Around a high it is above 1, and there is no
-	balance at all once 4 c T/f^2 drops below -1; the ratio is held at its
-	largest value, 2, from there on.
+	balance at all once 4 c T/f^2 drops below -1, where the ratio would
+	be 2. Within 0.3 of that limit the square root's argument is rounded
+	off, so the ratio reaches 2 with a finite slope instead of an infinite
+	one; without that, sand ridges draw lines of spurious divergence where
+	they cross the limit. Outside that band the formula is exact.
 	*********************************************************************/
 	
 	if(!dynamics.gradient)
@@ -254,7 +257,9 @@ double gradientWindFactor(double curvature,const Preset& preset,const Dynamics& 
 	if(f==0.0)
 		return 1.0; // Without Coriolis there is no geostrophic wind to adjust
 	double argument=1.0+4.0*preset.forceFactor()*curvature/(f*f);
-	return 2.0/(1.0+std::sqrt(argument>0.0?argument:0.0));
+	const double band=0.3;
+	double rounded=argument>=band?argument:(argument<=-band?0.0:(argument+band)*(argument+band)/(4.0*band));
+	return 2.0/(1.0+std::sqrt(rounded));
 	}
 
 Wind calcWind(double gradX,double gradY,double curvature,const Preset& preset,const Dynamics& dynamics)

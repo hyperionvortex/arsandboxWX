@@ -309,7 +309,14 @@ int main(void)
 	grad=calcWind(fields.gradX(px,py),fields.gradY(px,py),fields.curvature(px,py),preset,dyn);
 	checkClose(f*grad.speed()-grad.speed()*grad.speed()/radius,f*geo.speed(),0.02,"it satisfies f V - V^2/R = f Vg");
 	calcFields(makeGrid("high:0,0,12,30"),preset,cellSize,tight1,tight2,fields);
-	checkClose(gradientWindFactor(fields.curvature(px,py),preset,dyn),2.0,1.0e-9,"around a high too strong for any balance, the factor is held at 2");
+	factor=gradientWindFactor(fields.curvature(px,py),preset,dyn);
+	check(factor==2.0,"around a high too strong for any balance, the factor is held at 2");
+	{
+	/* Just short of the limit the factor is rounded off, and stays between the exact value at the edge of the band and 2: */
+	double limitTerm=-dyn.f()*dyn.f()/(4.0*preset.forceFactor()); // Curvature term at which the balance ends
+	double near=gradientWindFactor(limitTerm*0.9,preset,dyn),nearer=gradientWindFactor(limitTerm*1.1,preset,dyn);
+	check(near>1.29&&near<nearer&&nearer<2.0,"near the limit the factor rises steadily toward 2");
+	}
 	
 	/* Straight flow is not changed, and without Coriolis there is nothing to adjust: */
 	calcFields(makeGrid("tilt:0,-0.1"),preset,cellSize,sigma1,sigma2,fields);

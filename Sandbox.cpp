@@ -39,6 +39,7 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
 #include <Misc/MessageLogger.h>
 #include <Misc/FileNameExtensions.h>
 #include <Misc/StandardValueCoders.h>
+#include <Misc/CompoundValueCoders.h>
 #include <Misc/ArrayValueCoders.h>
 #include <Misc/ConfigurationFile.h>
 #include <IO/File.h>
@@ -1225,6 +1226,12 @@ Sandbox::Sandbox(int& argc,char**& argv)
 		}
 	{
 	/* Met Sandbox: the liquid the water starts as: */
+	{
+	std::vector<std::string> defaultTopoColormaps;
+	defaultTopoColormaps.push_back(CONFIG_DEFAULTHEIGHTCOLORMAPFILENAME);
+	topoColormaps=sandboxConfigFile.getSection("/SARndbox/Met").retrieveValue<std::vector<std::string> >("./topoColormaps",defaultTopoColormaps);
+	topoColormap=0;
+	}
 	seaLevel=sandboxConfigFile.getSection("/SARndbox/Met").retrieveValue<double>("./seaLevel",0.0);
 	waterStepInterval=sandboxConfigFile.getSection("/SARndbox/Met").retrieveValue<unsigned int>("./waterStepInterval",1U);
 	waterStepSafety=float(sandboxConfigFile.getSection("/SARndbox/Met").retrieveValue<double>("./waterStepSafety",0.9));
@@ -2039,6 +2046,32 @@ void Sandbox::compareWaterStepping(unsigned int interval,float safety,GLContextD
 	waterTable->setQuantities(&start[0],contextData,textureTracker);
 	}
 
+void Sandbox::setTopoColormap(int newIndex)
+	{
+	if(topoColormaps.empty())
+		return;
+	topoColormap=((newIndex%int(topoColormaps.size()))+int(topoColormaps.size()))%int(topoColormaps.size());
+	try
+		{
+		for(std::vector<RenderSettings>::iterator rsIt=renderSettings.begin();rsIt!=renderSettings.end();++rsIt)
+			if(rsIt->elevationColorMap!=0)
+				{
+				/* Load the map and redo its scaling and mapping plane, as the colorMap command does: */
+				rsIt->elevationColorMap->load(topoColormaps[size_t(topoColormap)].c_str());
+				rsIt->elevationColorMap->setScalarRange(rsIt->elevationColorMap->getScalarRangeMin()*colorMapScale,rsIt->elevationColorMap->getScalarRangeMax()*colorMapScale);
+				if(colorMapPlaneSet)
+					rsIt->elevationColorMap->calcTexturePlane(colorMapPlane);
+				else
+					rsIt->elevationColorMap->calcTexturePlane(depthImageRenderer);
+				}
+		}
+	catch(const std::runtime_error& err)
+		{
+		std::cerr<<"Cannot read height color map "<<topoColormaps[size_t(topoColormap)]<<" due to exception "<<err.what()<<std::endl;
+		}
+	updateExtraStatus();
+	}
+
 void Sandbox::setSeaLevel(double newSeaLevel)
 	{
 	/* Shift the plane the elevation color map is measured from; the water simulation and the meteorology mode keep using the base plane: */
@@ -2062,6 +2095,8 @@ void Sandbox::updateExtraStatus(void)
 	extra+=std::string("paused ")+(pauseUpdates?"on":"off")+"\n";
 	extra+=std::string("water ")+(waterTable!=0?"on":"off")+"\n";
 	extra+=std::string("waterColor ")+waterStyleNames[waterStyle]+"\n";
+	if(!topoColormaps.empty())
+		extra+=std::string("topoColormap ")+topoColormaps[size_t(topoColormap)]+"\n";
 	{
 	char buffer[64];
 	snprintf(buffer,sizeof(buffer),"seaLevel %g\n",seaLevel);
@@ -2090,6 +2125,27 @@ bool Sandbox::metCommand(const std::vector<std::string>& tokens)
 		/* Compare a stepping policy with stock stepping; the picture freezes for a few seconds and the box is left dry: */
 		waterCompare[0]=atoi(tokens[1].c_str());
 		waterCompare[1]=int(atof(tokens[2].c_str())*100.0+0.5);
+		return true;
+		}
+	if(isToken(tokens[0],"colors")&&tokens.size()==2)
+		{
+		/* One command for the colormap key in both modes: it steps the meteorology fill maps or the topography elevation maps, whichever is showing: */
+		if(metMode!=0&&metMode->isActive())
+			{
+			std::vector<std::string> metTokens;
+			metTokens.push_back("metColormap");
+			metTokens.push_back(tokens[1]);
+			return metMode->command(metTokens);
+			}
+		if(isToken(tokens[1],"next"))
+			setTopoColormap(topoColormap+1);
+		else
+			{
+			/* Accept a file from the list, with or without its folder and extension: */
+			for(size_t i=0;i<topoColormaps.size();++i)
+				if(topoColormaps[i]==tokens[1]||topoColormaps[i].find("/"+tokens[1]+".cpt")!=std::string::npos||topoColormaps[i]==tokens[1]+".cpt")
+					setTopoColormap(int(i));
+			}
 		return true;
 		}
 	if(isToken(tokens[0],"seaLevel")&&tokens.size()==2)

@@ -42,15 +42,17 @@ the barbs show the wind that balances the slope.
 | --- | --- | --- |
 | O | Coriolis on / off | Off: wind blows straight into the low. On: it turns and follows the contours |
 | E | Other hemisphere | Circulation around a low reverses |
-| R | Friction on / off | Wind spirals in across the contours |
+| R | Friction on / off | At the surface (press P first): wind spirals in across the contours. At 500 hPa: nothing changes, and the legend says "no effect aloft" |
+| A | Geostrophic / gradient wind | Gradient: slower around lows, faster around highs |
+| W | Shade height / wind speed | Wind speed lights up where the contours are packed |
 | P | Upper air / Surface | Switches to sea-level pressure in hPa, contours every 4 |
 | V | Vorticity shading | Red where the air spins cyclonically, blue the other way |
-| N | Convergence shading | Needs friction on; shows where air piles up and rises |
+| N | Convergence shading | Blank for geostrophic wind aloft. Press A for gradient wind: converging upstream of a trough, diverging downstream. At the surface, friction adds convergence into lows |
 | B | Wind barbs on / off | |
 | H | H and L markers on / off | |
 | L | Contour labels on / off | |
 | F | Color fill on / off | |
-| K | Next colormap | |
+| K | Next colormap | Works in both modes |
 | I | Next contour interval | |
 | G | Legend on / off | |
 | Z | Freeze / release the sand reading | Freeze before pointing at something with your hand |
@@ -78,7 +80,7 @@ Everything here is in the panel's "Topography mode" section:
 | Rain for 10 s | The same, timed |
 | Hold to drain / Drain for 30 s | Removes water |
 | Liquid | Ocean (default), Blue, Lava, Toxic, Stock water |
-| Elevation colors | Stock (sea and land), three land-only maps, an ocean chart |
+| Elevation colors, or K | Stock (sea and land), three land-only maps, an ocean chart |
 | Sea level | Where the colors put the shoreline, in cm from level sand (default -3) |
 | Contour lines, Contour spacing | |
 
@@ -124,7 +126,6 @@ In meteorology mode, in the panel's Challenge section:
 
 ## What is not finished
 
-Worth saying if students ask: the number pad for the controls is not set
-up yet (everything runs from the panel), wind speeds run high for
-ordinary sculpting and will be tuned, and the legend on the sand is
-small.
+Worth saying if students ask: the wall-mounted controls are not set up
+yet (everything runs from the panel), and the legend on the sand is
+small. The panel shows only the sections for the mode that is running.

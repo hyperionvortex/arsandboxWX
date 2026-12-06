@@ -69,6 +69,7 @@ class MetMode:public GLObject
 		int colormap; // Index of the current fill color map
 		double sigma1,sigma2; // Smoothing widths in km of map distance
 		double barbSpacing; // Distance between wind barbs in km of map distance
+		bool shadeSpeed; // The color fill shows wind speed instead of the field itself
 		bool targetContours; // Challenge: the target's contours are drawn dashed (the hint, and the reveal)
 		int difference; // Challenge: shaded sand-minus-target map: 0 off, 1 height or pressure, 2 vorticity
 		bool showScore; // Challenge: the last score is projected
@@ -177,6 +178,7 @@ class MetMode:public GLObject
 	int overlayKind; // What the overlay currently shows: 0 nothing, 1 vorticity, 2 convergence, 3 height difference, 4 vorticity difference
 	
 	/* Display settings that are not part of the state: */
+	double speedFillMax; // Wind speed in kt at the top of the fill color map when wind speed is shaded
 	double overlayMax; // Vorticity or convergence, in 1e-5/s, at the ends of the overlay color map
 	double borderWidth; // Width of the masked band along the box walls in km of map distance
 	float contourWidth,baseContourWidth; // Line widths in pixels
@@ -229,8 +231,10 @@ class MetMode:public GLObject
 	void changed(void) // Notes a change of state
 		{
 		++stateVersion;
+		++fieldVersion; // Wind speed and divergence depend on the dynamics, so the field texture is rebuilt
 		barbsDirty=true;
 		}
+	void drawNorthArrow(void) const; // Draws an N and an arrow toward the far wall in the far right corner
 	void writeStatus(void);
 	void drawBarb(const BarbInstance& barb,bool feathersLeft) const;
 	
