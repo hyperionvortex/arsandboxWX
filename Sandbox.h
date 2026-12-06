@@ -266,6 +266,12 @@ class Sandbox:public Vrui::Application,public GLObject
 	std::vector<std::string> topoColormaps; // Met Sandbox: elevation color map files the colormap command steps through in topography mode
 	int topoColormap; // Met Sandbox: index of the current one
 	void setTopoColormap(int newIndex); // Met Sandbox
+	std::string defaultsFileName; // Met Sandbox: file holding the settings the user saved as defaults
+	bool haveSavedDefaults; // Met Sandbox: whether that file exists
+	int defaultWaterStyle,factoryWaterStyle; // Met Sandbox: topography settings Reset returns to, and the configured ones
+	double defaultSeaLevel,factorySeaLevel;
+	int defaultTopoColormap;
+	std::string defaultsMessage; // Met Sandbox: result of the last save or restore, for the control panel
 	bool waterStats; // Met Sandbox: whether to time the water simulation and print a summary every second
 	int waterStyle; // Met Sandbox: which liquid the water is drawn as: 0 stock, 1 blue, 2 ocean, 3 lava, 4 toxic
 	void setWaterStyle(int newWaterStyle); // Met Sandbox

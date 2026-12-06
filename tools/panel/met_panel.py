@@ -228,6 +228,15 @@ class Panel(Gtk.Window):
         button = Gtk.Button(label="Reset to defaults   [0]")
         button.connect("clicked", lambda b: self.send("reset"))
         box.pack_start(button, False, False, 0)
+        button = Gtk.Button(label="Save current settings as default")
+        button.connect("clicked", lambda b: self.send("saveDefaults"))
+        box.pack_start(button, False, False, 0)
+        button = Gtk.Button(label="Restore original defaults")
+        button.connect("clicked", self.on_restore_defaults)
+        box.pack_start(button, False, False, 0)
+        self.defaults = Gtk.Label(xalign=0)
+        self.defaults.set_line_wrap(True)
+        box.pack_start(self.defaults, False, False, 0)
         button = Gtk.Button(label="Save screenshot to home folder")
         button.connect("clicked", self.on_screenshot)
         box.pack_start(button, False, False, 0)
@@ -338,6 +347,14 @@ class Panel(Gtk.Window):
         self.target_dir = os.path.dirname(name)
         self.send("challenge load " + name)
 
+    def on_restore_defaults(self, button):
+        dialog = Gtk.MessageDialog(transient_for=self, modal=True, message_type=Gtk.MessageType.QUESTION, buttons=Gtk.ButtonsType.OK_CANCEL, text="Restore the original defaults?")
+        dialog.format_secondary_text("The settings saved as defaults will be forgotten, and the sandbox will go back to the ones in SARndbox.cfg.")
+        answer = dialog.run()
+        dialog.destroy()
+        if answer == Gtk.ResponseType.OK:
+            self.send("restoreDefaults")
+
     def on_key(self, window, event):
         # Leave typing in number boxes alone
         if isinstance(self.get_focus(), Gtk.SpinButton):
@@ -414,6 +431,8 @@ class Panel(Gtk.Window):
                 self.water.set_text("Water simulation is off")
             else:
                 self.water.set_text("Raining" if on("rain") else ("Draining" if on("drain") else ""))
+            saved = "Reset returns to your saved defaults." if status.get("savedDefaults") == "yes" else "Reset returns to the original defaults."
+            self.defaults.set_text("\n".join(line for line in (status.get("defaultsMessage", ""), saved) if line))
             self.target.set_text("Target: %s" % status.get("target", "none"))
             self.target_contours.set_active(on("targetContours"))
             if status.get("difference") in self.difference:

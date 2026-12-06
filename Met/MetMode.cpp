@@ -29,6 +29,7 @@ Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
 #include <math.h>
 #include <iostream>
 #include <fstream>
+#include <sstream>
 #include <stdexcept>
 #include <Misc/MessageLogger.h>
 #include <Misc/StandardValueCoders.h>
@@ -867,6 +868,142 @@ void MetMode::drawChallengeStrip(void) const
 		font->drawString(GLFont::Vector(x,y,0.0f),"Dashed lines: the target");
 	}
 
+void MetMode::readDefaults(std::istream& file)
+	{
+	std::string line;
+	while(std::getline(file,line))
+		{
+		std::istringstream in(line);
+		std::string key;
+		if(!(in>>key)||key[0]=='#')
+			continue;
+		std::string word;
+		double number=0.0,number2=0.0;
+		std::string rest;
+		std::getline(in,rest);
+		std::istringstream words(rest),numbers(rest);
+		words>>word;
+		numbers>>number>>number2;
+		bool on=word=="on";
+		if(key=="preset")
+			state.preset=word=="surface"?1:(word=="850"?2:0);
+		else if(key=="coriolis")
+			state.dynamics.coriolis=on;
+		else if(key=="latitude")
+			state.dynamics.latitude=clampValue(number,-90.0,90.0);
+		else if(key=="friction")
+			state.dynamics.friction=on;
+		else if(key=="frictionAngle")
+			state.dynamics.frictionAngle=clampValue(number,0.0,85.0);
+		else if(key=="balance")
+			state.dynamics.gradient=word=="gradient";
+		else if(key=="fill")
+			state.fill=on;
+		else if(key=="contours")
+			state.contours=on;
+		else if(key=="barbs")
+			state.barbs=on;
+		else if(key=="markers")
+			state.markers=on;
+		else if(key=="labelSize")
+			{
+			state.labels=word!="off";
+			if(state.labels)
+				state.labelsLarge=word!="small";
+			}
+		else if(key=="legend")
+			state.legend=on;
+		else if(key=="frameTime")
+			state.showFrameTime=on;
+		else if(key=="vorticity")
+			state.vorticity=on;
+		else if(key=="convergence")
+			state.convergence=on&&!state.vorticity;
+		else if(key=="shading")
+			state.shadeSpeed=word=="speed";
+		else if(key=="colormap")
+			{
+			for(size_t i=0;i<colormapNames.size();++i)
+				if(colormapNames[i]==word)
+					state.colormap=int(i);
+			}
+		else if(key=="smoothing"&&number>=0.0&&number2>=number)
+			{
+			state.sigma1=number;
+			state.sigma2=number2;
+			}
+		else if(key=="barbSpacing"&&number>0.0)
+			state.barbSpacing=number;
+		else if(key.compare(0,15,"contourInterval")==0&&key.size()==16&&key[15]>='0'&&key[15]<'3'&&number>0.0)
+			state.presets[key[15]-'0'].contourInterval=number;
+		else if(key.compare(0,9,"fillRange")==0&&key.size()==10&&key[9]>='0'&&key[9]<'3'&&number2>number)
+			{
+			state.fillRange[key[9]-'0'][0]=number;
+			state.fillRange[key[9]-'0'][1]=number2;
+			}
+		}
+	
+	/* The saved settings are now the ones Reset returns to; reload what depends on them: */
+	loadColorMap(colormapNames[size_t(state.colormap)],fillMaps[0]);
+	fillMaps[1]=fillMaps[0];
+	++fillMapVersion;
+	defaults=state;
+	overlayKind=wantedOverlayKind();
+	updateTargets();
+	fillOpacity.current=fillOpacity.target;
+	overlayOpacity.current=overlayOpacity.target;
+	contourOpacity.current=contourOpacity.target;
+	barbOpacity.current=barbOpacity.target;
+	markerOpacity.current=markerOpacity.target;
+	labelOpacity.current=labelOpacity.target;
+	legendOpacity.current=legendOpacity.target;
+	pushProcessSettings();
+	changed();
+	}
+
+void MetMode::writeDefaults(std::ostream& file) const
+	{
+	/* The starting mode is deliberately not here: it belongs to the configuration file (startInMetMode) and the command line (-met) */
+	file<<"preset "<<(state.preset==0?"upper":(state.preset==1?"surface":"850"))<<std::endl;
+	file<<"coriolis "<<(state.dynamics.coriolis?"on":"off")<<std::endl;
+	file<<"latitude "<<state.dynamics.latitude<<std::endl;
+	file<<"friction "<<(state.dynamics.friction?"on":"off")<<std::endl;
+	file<<"frictionAngle "<<state.dynamics.frictionAngle<<std::endl;
+	file<<"balance "<<(state.dynamics.gradient?"gradient":"geostrophic")<<std::endl;
+	file<<"fill "<<(state.fill?"on":"off")<<std::endl;
+	file<<"contours "<<(state.contours?"on":"off")<<std::endl;
+	file<<"barbs "<<(state.barbs?"on":"off")<<std::endl;
+	file<<"markers "<<(state.markers?"on":"off")<<std::endl;
+	file<<"labelSize "<<(!state.labels?"off":(state.labelsLarge?"large":"small"))<<std::endl;
+	file<<"legend "<<(state.legend?"on":"off")<<std::endl;
+	file<<"frameTime "<<(state.showFrameTime?"on":"off")<<std::endl;
+	file<<"vorticity "<<(state.vorticity?"on":"off")<<std::endl;
+	file<<"convergence "<<(state.convergence?"on":"off")<<std::endl;
+	file<<"shading "<<(state.shadeSpeed?"speed":"height")<<std::endl;
+	file<<"colormap "<<colormapNames[size_t(state.colormap)]<<std::endl;
+	file<<"smoothing "<<state.sigma1<<' '<<state.sigma2<<std::endl;
+	file<<"barbSpacing "<<state.barbSpacing<<std::endl;
+	for(int i=0;i<3;++i)
+		{
+		file<<"contourInterval"<<i<<' '<<state.presets[i].contourInterval<<std::endl;
+		file<<"fillRange"<<i<<' '<<state.fillRange[i][0]<<' '<<state.fillRange[i][1]<<std::endl;
+		}
+	}
+
+void MetMode::adoptDefaults(void)
+	{
+	defaults=state;
+	changed();
+	}
+
+void MetMode::restoreFactoryDefaults(void)
+	{
+	defaults=factoryDefaults;
+	std::vector<std::string> tokens;
+	tokens.push_back("reset");
+	command(tokens);
+	}
+
 void MetMode::writeStatus(void)
 	{
 	writtenStateVersion=stateVersion;
@@ -1044,7 +1181,7 @@ MetMode::MetMode(const Misc::ConfigurationFileSection& cfg,const std::string& co
 	fillMaps[1]=fillMaps[0];
 	loadColorMap(cfg.retrieveValue<std::string>("./overlayColormap","balance"),overlayMap);
 	
-	defaults=state;
+	defaults=factoryDefaults=state;
 	
 	/* Calculate the transformations from depth image space to box space: */
 	PTransform boxFromDepthTransform(boxTransform);
@@ -1524,7 +1661,8 @@ bool MetMode::command(const std::vector<std::string>& tokens)
 		state=defaults;
 		state.active=active;
 		state.preset=preset;
-		state.dynamics.friction=preset==1;
+		if(preset!=defaults.preset)
+			state.dynamics.friction=preset==1; // On another preset than the saved one, friction follows the level
 		if(state.colormap!=oldColormap)
 			{
 			loadColorMap(colormapNames[size_t(state.colormap)],fillMaps[1]);

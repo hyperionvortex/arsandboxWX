@@ -95,7 +95,9 @@ toggle.
 | `smoothing <km> <km>` | Smoothing widths for contours and wind, and for vorticity and convergence |
 | `barbSpacing <km>` | Distance between wind barbs |
 | `labels off\|small\|large\|next` | Contour and isotherm labels: off, or one of two sizes (1.4 and 1.9 cm of sand); `next` steps through the three |
-| `reset` | Back to the configured defaults, keeping the mode and preset |
+| `reset` | Back to the defaults, keeping the mode and preset: the saved ones if there are any, otherwise the configured ones |
+| `saveDefaults` | Save the current settings as the ones the sandbox starts with and `reset` returns to. Refused during a lesson (a challenge target loaded, or the temperature field on) |
+| `restoreDefaults` | Forget the saved settings and go back to `SARndbox.cfg` |
 | `pause [on\|off]` | Freeze or release the sand reading |
 | `seaLevel <cm>\|up\|down` | Topography mode: where the elevation colors put sea level, in cm relative to level sand. Stock puts it at level sand, which turns every valley blue; the start-up value is `seaLevel` in `SARndbox.cfg` (-3). Water still pools wherever the sand is low |
 | `waterStepInterval <n> [<safety>]` | Measure the water simulation's largest stable step size only on every n-th step of a frame, reusing it times the safety factor in between. 1 is stock; the start-up values are in `SARndbox.cfg` (16 and 0.9) |
@@ -122,6 +124,26 @@ control panel reads the current state back.
 Every setting is in the `Met` section of `etc/SARndbox.cfg`, with a
 comment. The values shown there are the built-in defaults. Distances are
 in km of map distance; the box's long side stands for `mapWidth` km.
+
+### Saved defaults
+
+The control panel's System section has **Save current settings as
+default** and **Restore original defaults**, so nobody has to edit a
+file to make the sandbox start the way they like.
+
+- **What is saved:** the preset, wind balance, Coriolis, latitude,
+  friction, every layer, label size, shading, colormaps, contour
+  intervals, value ranges, smoothing, barb spacing, and for topography
+  mode the liquid, sea level, and elevation colors.
+- **What is not:** whether the sandbox starts in topography or
+  meteorology mode. That stays in `SARndbox.cfg` (`startInMetMode`) and
+  on the command line (`-met`).
+- **Not during a lesson.** With a challenge target loaded or the
+  temperature field on, saving is refused, so a lesson's setup cannot
+  become the start-up state by accident.
+- **Where:** `~/.config/met-sandbox/defaults.txt`, a short text file in
+  the user's own folder, so it survives a software update. Deleting it
+  does the same as Restore original defaults.
 
 ## Slower computers
 

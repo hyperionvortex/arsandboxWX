@@ -29,6 +29,7 @@ Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
 
 #include <string>
 #include <vector>
+#include <iostream>
 #include <Misc/ConfigurationFile.h>
 #include <Threads/Thread.h>
 #include <Threads/MutexCond.h>
@@ -155,7 +156,7 @@ class MetMode:public GLObject
 	double boxFromDepth[16]; // Row-major matrix from depth image space to box space
 	PTransform boxDepthProjection; // The same, scaled so the box covers [0,1]^2, for the shader
 	
-	State state,defaults;
+	State state,defaults,factoryDefaults; // The current settings, the ones Reset returns to (saved by the user, if any), and the ones from the configuration file
 	unsigned int stateVersion,writtenStateVersion;
 	std::string statusFileName;
 	std::string extraStatus; // Lines the application adds to the status file
@@ -266,6 +267,14 @@ class MetMode:public GLObject
 		return state.active;
 		}
 	void setActive(bool newActive);
+	bool inLesson(void) const // Returns true while a challenge target or the temperature exercise is set up; settings are not saved as defaults then
+		{
+		return haveTarget||state.temperature!=0;
+		}
+	void readDefaults(std::istream& file); // Applies saved default settings, as "key value" lines, on top of the configured ones; called before the first frame
+	void writeDefaults(std::ostream& file) const; // Writes the current settings as "key value" lines
+	void adoptDefaults(void); // Makes the current settings the ones Reset returns to
+	void restoreFactoryDefaults(void); // Makes the configured settings the ones Reset returns to, and applies them
 	void setExtraStatus(const std::string& newExtraStatus) // Sets "key value" lines the application adds to the status file
 		{
 		if(extraStatus!=newExtraStatus)

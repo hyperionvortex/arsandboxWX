@@ -27,6 +27,7 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <fstream>
 #include <fcntl.h>
 #include <string>
 #include <vector>
@@ -1242,6 +1243,51 @@ Sandbox::Sandbox(int& argc,char**& argv)
 		if(strcasecmp(waterColorName.c_str(),waterStyleNames[i])==0)
 			waterStyle=i;
 	}
+	{
+	/* Met Sandbox: settings saved from the control panel go on top of the configured ones. They live in the user's own configuration folder, so they survive a software update: */
+	const char* overrideName=getenv("MET_SANDBOX_DEFAULTS");
+	const char* configHome=getenv("XDG_CONFIG_HOME");
+	const char* home=getenv("HOME");
+	if(overrideName!=0&&overrideName[0]!='\0')
+		defaultsFileName=overrideName;
+	else if(configHome!=0&&configHome[0]!='\0')
+		defaultsFileName=std::string(configHome)+"/met-sandbox/defaults.txt";
+	else
+		defaultsFileName=std::string(home!=0?home:".")+"/.config/met-sandbox/defaults.txt";
+	factoryWaterStyle=defaultWaterStyle=waterStyle;
+	factorySeaLevel=defaultSeaLevel=seaLevel;
+	defaultTopoColormap=0;
+	std::ifstream saved(defaultsFileName.c_str());
+	haveSavedDefaults=saved.good();
+	if(haveSavedDefaults)
+		{
+		metMode->readDefaults(saved);
+		saved.clear();
+		saved.seekg(0);
+		std::string key;
+		while(saved>>key)
+			{
+			std::string value;
+			std::getline(saved,value);
+			size_t start=value.find_first_not_of(" \t");
+			value=start==std::string::npos?std::string():value.substr(start);
+			if(key=="waterColor")
+				{
+				for(int i=0;i<5;++i)
+					if(value==waterStyleNames[i])
+						waterStyle=defaultWaterStyle=i;
+				}
+			else if(key=="seaLevel")
+				seaLevel=defaultSeaLevel=atof(value.c_str());
+			else if(key=="topoColormap")
+				{
+				for(size_t i=0;i<topoColormaps.size();++i)
+					if(topoColormaps[i]==value)
+						defaultTopoColormap=int(i);
+				}
+			}
+		}
+	}
 	updateExtraStatus();
 	if(startInMetMode)
 		metMode->setActive(true);
@@ -1323,6 +1369,20 @@ Sandbox::Sandbox(int& argc,char**& argv)
 		rsIt->surfaceRenderer->setContourLineDistance(rsIt->contourLineSpacing);
 		rsIt->surfaceRenderer->setElevationColorMap(rsIt->elevationColorMap);
 		rsIt->surfaceRenderer->setWaterStyle(waterStyle); // Met Sandbox
+		if(defaultTopoColormap!=0&&rsIt->elevationColorMap!=0)
+			{
+			/* Met Sandbox: start with the saved elevation color map: */
+			try
+				{
+				rsIt->elevationColorMap->load(topoColormaps[size_t(defaultTopoColormap)].c_str());
+				rsIt->elevationColorMap->setScalarRange(rsIt->elevationColorMap->getScalarRangeMin()*sf,rsIt->elevationColorMap->getScalarRangeMax()*sf);
+				rsIt->elevationColorMap->calcTexturePlane(depthImageRenderer);
+				topoColormap=defaultTopoColormap;
+				}
+			catch(const std::runtime_error&)
+				{
+				}
+			}
 		if(!haveHeightMapPlane&&rsIt->elevationColorMap!=0&&seaLevel!=0.0)
 			{
 			/* Met Sandbox: start with the configured sea level, unless a height map plane was given explicitly: */
@@ -2094,6 +2154,8 @@ void Sandbox::updateExtraStatus(void)
 	extra+=std::string("drain ")+(pipeWater[1]?"on":"off")+"\n";
 	extra+=std::string("paused ")+(pauseUpdates?"on":"off")+"\n";
 	extra+=std::string("water ")+(waterTable!=0?"on":"off")+"\n";
+	extra+=std::string("savedDefaults ")+(haveSavedDefaults?"yes":"no")+"\n";
+	extra+=std::string("defaultsMessage ")+defaultsMessage+"\n";
 	extra+=std::string("waterColor ")+waterStyleNames[waterStyle]+"\n";
 	if(!topoColormaps.empty())
 		extra+=std::string("topoColormap ")+topoColormaps[size_t(topoColormap)]+"\n";
@@ -2126,6 +2188,74 @@ bool Sandbox::metCommand(const std::vector<std::string>& tokens)
 		waterCompare[0]=atoi(tokens[1].c_str());
 		waterCompare[1]=int(atof(tokens[2].c_str())*100.0+0.5);
 		return true;
+		}
+	if(isToken(tokens[0],"saveDefaults"))
+		{
+		/* Save the current settings as the ones the sandbox starts with and Reset returns to. Not during a lesson: a challenge target or the temperature exercise would be baked into every later start: */
+		if(metMode->inLesson())
+			defaultsMessage="Not saved: finish the lesson first (clear the challenge target and switch the temperature field off)";
+		else
+			{
+			std::string directory=defaultsFileName.substr(0,defaultsFileName.rfind('/'));
+			mkdir(directory.substr(0,directory.rfind('/')).c_str(),0755);
+			mkdir(directory.c_str(),0755);
+			std::string tempName=defaultsFileName+".tmp";
+			{
+			std::ofstream file(tempName.c_str());
+			file<<"# Met Sandbox settings saved as defaults from the control panel."<<std::endl;
+			file<<"# Delete this file, or use Restore original defaults, to go back to SARndbox.cfg."<<std::endl;
+			metMode->writeDefaults(file);
+			file<<"waterColor "<<waterStyleNames[waterStyle]<<std::endl;
+			file<<"seaLevel "<<seaLevel<<std::endl;
+			if(!topoColormaps.empty())
+				file<<"topoColormap "<<topoColormaps[size_t(topoColormap)]<<std::endl;
+			if(!file.good())
+				tempName.clear();
+			}
+			if(!tempName.empty()&&rename(tempName.c_str(),defaultsFileName.c_str())==0)
+				{
+				metMode->adoptDefaults();
+				defaultWaterStyle=waterStyle;
+				defaultSeaLevel=seaLevel;
+				defaultTopoColormap=topoColormap;
+				haveSavedDefaults=true;
+				defaultsMessage="Current settings saved as defaults";
+				}
+			else
+				defaultsMessage="Could not write "+defaultsFileName;
+			}
+		updateExtraStatus();
+		return true;
+		}
+	if(isToken(tokens[0],"restoreDefaults"))
+		{
+		/* Forget the saved settings and go back to the configuration file's: */
+		if(metMode->inLesson())
+			defaultsMessage="Not restored: finish the lesson first";
+		else
+			{
+			unlink(defaultsFileName.c_str());
+			haveSavedDefaults=false;
+			defaultWaterStyle=factoryWaterStyle;
+			defaultSeaLevel=factorySeaLevel;
+			defaultTopoColormap=0;
+			setWaterStyle(defaultWaterStyle);
+			setSeaLevel(defaultSeaLevel);
+			if(topoColormap!=defaultTopoColormap)
+				setTopoColormap(defaultTopoColormap);
+			metMode->restoreFactoryDefaults();
+			defaultsMessage="Original defaults restored";
+			}
+		updateExtraStatus();
+		return true;
+		}
+	if(isToken(tokens[0],"reset"))
+		{
+		/* Reset also returns the topography settings to their defaults; the meteorology settings follow below: */
+		setWaterStyle(defaultWaterStyle);
+		setSeaLevel(defaultSeaLevel);
+		if(topoColormap!=defaultTopoColormap)
+			setTopoColormap(defaultTopoColormap);
 		}
 	if(isToken(tokens[0],"colors")&&tokens.size()==2)
 		{

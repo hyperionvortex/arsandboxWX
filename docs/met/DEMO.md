@@ -130,6 +130,14 @@ In meteorology mode, in the panel's Challenge section:
    map of where the sand differs.
 5. **Clear** when done.
 
+## Making your setup the default
+
+Set the sandbox up the way you want it to start, then press **Save
+current settings as default** in the panel's System section. From then
+on it starts that way, and **0** (reset) returns to it. **Restore
+original defaults** undoes this. Saving is refused while a challenge
+target is loaded or the temperature exercise is on.
+
 ## If something goes wrong
 
 - **Nothing appears on the projector, or the terminal says "No depth
