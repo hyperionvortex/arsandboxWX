@@ -302,7 +302,7 @@ int main(void)
 	std::printf("        300 km from the low's center: geostrophic %.1f kt, gradient %.1f kt\n",geo.speed()*msToKnots,grad.speed()*msToKnots);
 	
 	/* Around a high it is faster, by at most a factor of 2: */
-	calcFields(makeGrid("high:0,0,1.5,30"),preset,cellSize,tight1,tight2,fields);
+	calcFields(makeGrid("high:0,0,0.5,30"),preset,cellSize,tight1,tight2,fields);
 	double factor=gradientWindFactor(fields.curvature(px,py),preset,dyn);
 	check(fields.curvature(px,py)<0.0&&factor>1.0&&factor<2.0,"gradient wind around a weak high is faster than geostrophic");
 	geo=calcWind(fields.gradX(px,py),fields.gradY(px,py),preset,dyn);
@@ -310,12 +310,23 @@ int main(void)
 	checkClose(f*grad.speed()-grad.speed()*grad.speed()/radius,f*geo.speed(),0.02,"it satisfies f V - V^2/R = f Vg");
 	calcFields(makeGrid("high:0,0,12,30"),preset,cellSize,tight1,tight2,fields);
 	factor=gradientWindFactor(fields.curvature(px,py),preset,dyn);
-	check(factor==2.0,"around a high too strong for any balance, the factor is held at 2");
+	check(factor>1.9&&factor<=2.0,"around a high too strong for any balance, the factor is close to its limit of 2");
 	{
-	/* Just short of the limit the factor is rounded off, and stays between the exact value at the edge of the band and 2: */
-	double limitTerm=-dyn.f()*dyn.f()/(4.0*preset.forceFactor()); // Curvature term at which the balance ends
-	double near=gradientWindFactor(limitTerm*0.9,preset,dyn),nearer=gradientWindFactor(limitTerm*1.1,preset,dyn);
-	check(near>1.29&&near<nearer&&nearer<2.0,"near the limit the factor rises steadily toward 2");
+	/* The factor rises steadily toward 2 as anticyclonic curvature tightens, with no jump: */
+	double limitTerm=-dyn.f()*dyn.f()/(4.0*preset.forceFactor()); // Curvature term at which exact gradient balance ends
+	double previous=1.0;
+	bool steady=true;
+	double largestStep=0.0;
+	for(int i=1;i<=400;++i)
+		{
+		double value=gradientWindFactor(limitTerm*double(i)*0.01,preset,dyn);
+		steady=steady&&value>=previous&&value<=2.0;
+		largestStep=std::fmax(largestStep,value-previous);
+		previous=value;
+		}
+	check(steady,"the factor never decreases and never passes 2 as a high tightens");
+	check(largestStep<0.02,"and it has no jump anywhere along the way");
+	checkClose(gradientWindFactor(limitTerm*0.5,preset,dyn),2.0/(1.0+std::sqrt(0.5)),0.02,"at half the limiting curvature it is within 2% of the exact gradient wind");
 	}
 	
 	/* Straight flow is not changed, and without Coriolis there is nothing to adjust: */

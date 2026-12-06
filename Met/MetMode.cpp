@@ -911,10 +911,10 @@ MetMode::MetMode(const Misc::ConfigurationFileSection& cfg,const std::string& co
 	state.fillRange[0][1]=cfg.retrieveValue<double>("./upperAirFillMax",6000.0);
 	state.presets[1]=Preset::surface();
 	state.presets[1].refValue=cfg.retrieveValue<double>("./surfaceBaseValue",1000.0);
-	state.presets[1].scalePerCm=cfg.retrieveValue<double>("./surfaceScale",4.0);
+	state.presets[1].scalePerCm=cfg.retrieveValue<double>("./surfaceScale",3.2);
 	state.presets[1].contourInterval=cfg.retrieveValue<double>("./surfaceContourInterval",4.0);
-	state.fillRange[1][0]=cfg.retrieveValue<double>("./surfaceFillMin",972.0);
-	state.fillRange[1][1]=cfg.retrieveValue<double>("./surfaceFillMax",1028.0);
+	state.fillRange[1][0]=cfg.retrieveValue<double>("./surfaceFillMin",968.0);
+	state.fillRange[1][1]=cfg.retrieveValue<double>("./surfaceFillMax",1032.0);
 	state.dynamics.latitude=cfg.retrieveValue<double>("./latitude",45.0);
 	state.dynamics.coriolis=cfg.retrieveValue<bool>("./coriolis",true);
 	state.dynamics.frictionAngle=cfg.retrieveValue<double>("./frictionAngle",30.0);
