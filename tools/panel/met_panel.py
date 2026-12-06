@@ -43,6 +43,7 @@ SHORTCUTS = {
     "r": ("friction toggle", "Friction on / off"),
     "k": ("colors next", "Next colormap (either mode)"),
     "a": ("balance toggle", "Geostrophic / Gradient wind"),
+    "y": ("windSymbols toggle", "Wind as barbs / arrows"),
     "l": ("labels next", "Contour labels: off / small / large"),
     "j": ("advection toggle", "Temperature advection shading"),
     "w": ("shading toggle", "Shade height / wind speed"),
@@ -82,7 +83,7 @@ class Panel(Gtk.Window):
         # Mode
         box = self.group(left, "Mode")
         self.mode = self.radio_row(box, [("topo", "Topography"), ("met", "Meteorology")], lambda v: "mode " + v)
-        self.preset = self.radio_row(box, [("upper", "500 hPa"), ("850", "850 hPa"), ("surface", "Surface")], lambda v: "preset " + v)
+        self.preset = self.radio_row(box, [("upper", "Upper level (300 hPa)"), ("850", "Lower level (850 hPa)"), ("surface", "Surface")], lambda v: "preset " + v)
 
         # Layers
         box = self.group(left, "Layers")
@@ -112,7 +113,9 @@ class Panel(Gtk.Window):
         self.friction_angle = self.spin_row(box, "Cross-isobar angle (degrees)", 0, 85, 5, lambda v: "frictionAngle %g" % v)
         self.cross_angle = Gtk.Label(xalign=0)
         box.pack_start(self.cross_angle, False, False, 0)
-        self.barb_spacing = self.spin_row(box, "Barb spacing (km)", 50, 1000, 50, lambda v: "barbSpacing %g" % v)
+        self.barb_spacing = self.spin_row(box, "Barb or arrow spacing (km)", 50, 1000, 50, lambda v: "barbSpacing %g" % v)
+        box.pack_start(Gtk.Label(label="Wind drawn as   [Y]", xalign=0), False, False, 0)
+        self.wind_symbols = self.radio_row(box, [("barbs", "Barbs"), ("arrows", "Arrows")], lambda v: "windSymbols " + v)
 
         # Display
         box = self.group(right, "Display")
@@ -399,6 +402,9 @@ class Panel(Gtk.Window):
             self.advection.set_active(on("advection"))
             if status.get("labelSize") in self.label_size:
                 self.label_size[status["labelSize"]].set_active(True)
+            if status.get("windSymbols") in self.wind_symbols:
+                self.wind_symbols[status["windSymbols"]].set_active(True)
+            self.preset["upper"].set_label("Upper level (%s hPa)" % status.get("upperLevel", "300"))
             if status.get("balance") in self.balance:
                 self.balance[status["balance"]].set_active(True)
             if status.get("shading") in self.shading:
@@ -439,11 +445,17 @@ class Panel(Gtk.Window):
                 self.difference[status["difference"]].set_active(True)
             lines = [status.get("challengeMessage", "")]
             if "scoreHeightRmse" in status:
-                units = status.get("units", "")
-                bias = float(status["scoreHeightBias"])
-                lines.append("Height: %s, error %.0f %s after removing that, pattern match %.2f" % ("level on average" if round(abs(bias)) == 0 else "%.0f %s too %s on average" % (abs(bias), units, "high" if bias > 0 else "low"), float(status["scoreHeightRmse"]), units, float(status["scoreHeightCorrelation"])))
+                cm = float(status.get("scoreCmPerUnit", "0") or 0)
+                bias = float(status["scoreHeightBias"]) * cm
+                lines.append("Height: %s, off by %.1f cm after removing that, shape match %.2f" % ("level on average" if round(abs(bias), 1) == 0 else "%.1f cm too %s on average" % (abs(bias), "high" if bias > 0 else "low"), float(status["scoreHeightRmse"]) * cm, float(status["scoreHeightCorrelation"])))
+                if "scoreFeature" in status:
+                    name = status["scoreFeature"].capitalize()
+                    if "scoreAxisAngleError" in status:
+                        lines.append("%s axis: %.0f degrees off, %.0f cm away" % (name, float(status["scoreAxisAngleError"]), float(status["scoreFeatureOffsetCm"])))
+                    else:
+                        lines.append("%s center: %.0f cm away" % ("Low" if name == "Trough" else "High", float(status["scoreFeatureOffsetCm"])))
                 if "scoreVorticityRmse" in status:
-                    lines.append("Vorticity: error %.1f x1e-5/s, pattern match %.2f" % (float(status["scoreVorticityRmse"]), float(status["scoreVorticityCorrelation"])))
+                    lines.append("Vorticity: off by %.1f x1e-5/s, match %.2f" % (float(status["scoreVorticityRmse"]), float(status["scoreVorticityCorrelation"])))
                 else:
                     lines.append("Vorticity: no score (Coriolis is off, or there is nothing to compare)")
             self.score.set_text("\n".join(line for line in lines if line))

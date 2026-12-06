@@ -72,6 +72,7 @@ class MetMode:public GLObject
 		double barbSpacing; // Distance between wind barbs in km of map distance
 		int temperature; // The fixed temperature field drawn as dashed isotherms: 0 none, 1 an even north-south gradient, 2 a front
 		bool advection; // The overlay shades temperature advection
+		bool arrows; // Wind is drawn as arrows, centered on each point and as long as the wind is strong, in place of barbs
 		bool labelsLarge; // Contour labels use the large size
 		bool shadeSpeed; // The color fill shows wind speed instead of the field itself
 		bool targetContours; // Challenge: the target's contours are drawn dashed (the hint, and the reveal)
@@ -216,6 +217,12 @@ class MetMode:public GLObject
 	std::vector<BarbInstance> barbInstances;
 	std::vector<int> barbSteps; // Previously displayed step of each barb, for hysteresis
 	std::vector<LabelInstance> labelInstances;
+	std::vector<LabelInstance> targetLabelInstances; // Labels for the challenge target's dashed contours
+	std::string bannerText; // Short notice of the last change, shown on the sand for a few seconds
+	double bannerUntil; // Application time at which the notice is gone
+	mutable bool haveNoBalance; // Whether the current sand has areas with no balanced gradient wind
+	double arrowFullSpeed; // Wind speed in kt at which an arrow is as long as the distance between arrows
+	int upperLevel; // Pressure level of the upper-level preset: 300 or 500 hPa
 	double lastBarbUpdate;
 	bool barbsDirty;
 	Fade brightness,fillOpacity,overlayOpacity,contourOpacity,barbOpacity,markerOpacity,labelOpacity,legendOpacity,colormapFade,targetOpacity,challengeOpacity;
@@ -249,6 +256,11 @@ class MetMode:public GLObject
 	void drawNorthArrow(void) const; // Draws an N and an arrow toward the far wall in the far right corner
 	void writeStatus(void);
 	void drawBarb(const BarbInstance& barb,bool feathersLeft) const;
+	void drawArrow(const BarbInstance& barb,float fullLength) const; // Draws a wind arrow centered on the barb's position
+	void drawBanner(void) const;
+	void notify(const std::string& text); // Shows a short notice on the sand
+	std::string describeChange(const std::vector<std::string>& tokens) const; // Words for the notice that follows a command; empty for none
+	void collectLabels(const Grid& value,const Preset& preset,std::vector<LabelInstance>& labels) const; // Finds where to label a field's contours
 	
 	/* Constructors and destructors: */
 	public:

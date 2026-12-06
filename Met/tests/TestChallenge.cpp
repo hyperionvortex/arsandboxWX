@@ -215,6 +215,32 @@ int main(void)
 	check(wide.vorticityCorrelation<wide.heightCorrelation,"its vorticity correlates worse than its height");
 	check(wide.vorticityRmse>0.5*none.vorticityRmse,"and its vorticity error is more than half that of not building the low at all");
 	
+	/* A background slope alone no longer passes for a trough: the match is taken after each field's tilt is removed: */
+	s=score("tilt:0,-0.08","tilt:0,-0.08;gauss:0,5,-4,8");
+	check(s.heightCorrelation<0.2,"a plain slope does not match a trough on that slope");
+	
+	/* Trough axes: three hollows in a row make a trough leaning one way; mirrored, it leans the other: */
+	const char* leaningEast="gauss:-6,-8,-3,6;gauss:0,0,-3,6;gauss:6,8,-3,6";
+	const char* leaningWest="gauss:6,-8,-3,6;gauss:0,0,-3,6;gauss:-6,8,-3,6";
+	s=score(leaningEast,leaningEast);
+	check(s.haveFeature&&s.featureIsTrough&&s.haveAxis,"a trough is found, with an axis");
+	checkClose(s.axisAngleError,0.0,1.0e-6,"the same trough: axis angle error (degrees)");
+	checkClose(s.featureOffset,0.0,1.0e-6,"the same trough: offset (m)");
+	s=score(leaningWest,leaningEast);
+	checkClose(s.axisAngleError,2.0*std::atan2(6.0,8.0)*180.0/3.14159265358979,3.0,"a trough leaning the other way: axis angle error (degrees)");
+	std::printf("        a trough leaning the other way: shape match %.2f\n",s.heightCorrelation);
+	check(s.heightCorrelation<0.99,"and its shape match is no longer perfect");
+	s=score("gauss:4,-8,-3,6;gauss:10,0,-3,6;gauss:16,8,-3,6",leaningEast);
+	checkClose(s.featureOffset,10.0*30.0e3,15.0e3,"the same trough built 10 cm east: offset (m)");
+	checkClose(s.axisAngleError,0.0,2.0,"and its axis still lines up (degrees)");
+	
+	/* A round low has a position but no axis; a ridge is compared with a ridge: */
+	s=score("gauss:5,0,-5,8","gauss:0,0,-5,8");
+	check(s.haveFeature&&!s.haveAxis,"a round low has no axis");
+	checkClose(s.featureOffset,5.0*30.0e3,10.0e3,"but its offset is measured (m)");
+	s=score("gauss:0,0,5,8","gauss:-6,-8,3,6;gauss:0,0,3,6;gauss:6,8,3,6");
+	check(s.haveFeature&&!s.featureIsTrough,"a target ridge is compared as a ridge");
+	
 	/* Highs and lows swapped: */
 	s=score("gauss:-18,0,6,9;gauss:22,5,-5,8",target);
 	checkClose(s.heightCorrelation,-1.0,1.0e-6,"highs and lows swapped: height correlation is -1");

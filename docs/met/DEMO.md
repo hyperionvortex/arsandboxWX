@@ -34,19 +34,21 @@ panel window is in front, so click on it first.
 
 ## 3. Meteorology mode
 
-The sand is the 500 hPa height surface: hills are highs, hollows are
-lows. Contours are every 60 m, the thick one is level sand (5520 m), and
-the barbs show the wind that balances the slope.
+The sand is the upper-level (300 hPa) height surface: hills are highs,
+hollows are lows. Contours are every 60 m, the thick one is level sand
+(9120 m), and the barbs show the wind that balances the slope. Every key
+press shows a short notice on the sand saying what changed.
 
 | Key | Does | Worth showing |
 | --- | --- | --- |
-| O | Coriolis on / off | Off: wind blows straight into the low. On: it turns and follows the contours |
+| O | Coriolis on / off | Off: wind blows straight into the low, at the same speed. On: it turns and follows the contours |
 | E | Other hemisphere | Circulation around a low reverses |
-| R | Friction on / off | At the surface (press P first): wind spirals in across the contours. At 500 hPa: nothing changes, and the legend says "no effect aloft" |
-| A | Geostrophic / gradient wind | Gradient: slower around lows, faster around highs |
+| R | Friction on / off | At the surface (press P first): wind spirals in across the contours. At the upper level: nothing changes, and the sand says "no effect at this level" |
+| A | Geostrophic / gradient wind | Gradient: slower around lows, faster around highs. A high that is too sharp is hatched: no balanced wind exists there, so flatten it |
+| Y | Wind as barbs / arrows | Arrows for groups that have not learned barbs |
 | W | Shade height / wind speed | Wind speed lights up where the contours are packed |
-| P | Upper air / Surface | Switches to sea-level pressure in hPa, contours every 4 |
-| V | Vorticity shading | Red where the air spins cyclonically, blue the other way |
+| P | Upper level / Surface | Switches to sea-level pressure in hPa, contours every 4 |
+| V | Vorticity shading | Red where the air spins cyclonically, blue the other way, in either hemisphere |
 | N | Convergence shading | Blank for geostrophic wind aloft. Press A for gradient wind: converging upstream of a trough, diverging downstream. At the surface, friction adds convergence into lows |
 | B | Wind barbs on / off | |
 | H | H and L markers on / off | |
@@ -94,8 +96,8 @@ liquid to Lava.
 ## 5. Temperature advection exercise (optional)
 
 In the panel's "Temperature advection" section, press **Set up the
-exercise**. The sand becomes the 850 hPa height surface, dashed lines
-show a fixed temperature field (cold to the north, labelled along the
+exercise**. The sand becomes the lower-level (850 hPa) height surface, dashed lines
+show a fixed temperature field (cold to the north, labeled along the
 left side), and the shading shows temperature advection: red where the
 wind is bringing warmer air, blue where it brings colder air.
 
@@ -110,8 +112,8 @@ wind is bringing warmer air, blue where it brings colder air.
 - Friction does nothing at 850 hPa here. That is an assumption of the
   sandbox, made so the exercise has one less thing to argue about.
 
-Press **0** (reset), then pick 500 hPa in the Mode section, to leave the
-exercise.
+Press **0** (reset), then pick the upper level in the Mode section, to
+leave the exercise.
 
 ## 6. Challenge mode (optional)
 

@@ -255,12 +255,13 @@ int MetMode::wantedOverlayKind(void) const
 
 void MetMode::buildTemperature(void)
 	{
-	/* Temperature falls toward the north: evenly, or mostly across a front through the middle of the box. It is 0 degrees C at the box center either way: */
+	/* Temperature falls toward the pole: evenly, or mostly across a front through the middle of the box. It is 0 degrees C at the box center either way: */
 	temperatureGrid.resize(gridSize[0],gridSize[1]);
 	double cellKm=mapWidth/double(gridSize[0]);
 	for(int y=0;y<gridSize[1];++y)
 		{
-		double north=(double(y)+0.5-double(gridSize[1])*0.5)*cellKm;
+		/* Colder toward the pole, which is the far wall in the northern hemisphere and the near wall in the southern: */
+		double north=(double(y)+0.5-double(gridSize[1])*0.5)*cellKm*(state.dynamics.latitude<0.0?-1.0:1.0);
 		double t=state.temperature==2?-0.5*frontContrast*tanh(north/frontWidth)-temperatureGradient*0.25*north/1000.0:-temperatureGradient*north/1000.0;
 		for(int x=0;x<gridSize[0];++x)
 			temperatureGrid(x,y)=float(t);
@@ -524,6 +525,8 @@ void MetMode::updateBarbs(void)
 			double by=y0+double(iy)*spacing;
 			double gx=(bx+boxSize[0]*0.5)*cellsPerCm-0.5;
 			double gy=(by+boxSize[1]*0.5)*cellsPerCm-0.5;
+			if(!gradientBalanceExists(fields.curvature.sample(gx,gy),preset,state.dynamics))
+				continue; // No balanced wind here: the area is marked instead
 			Wind wind=calcWind(fields.gradX.sample(gx,gy),fields.gradY.sample(gx,gy),fields.curvature.sample(gx,gy),preset,state.dynamics);
 			double speed=wind.speed();
 			int& step=barbSteps[size_t(iy)*size_t(nx)+size_t(ix)];
@@ -541,15 +544,8 @@ void MetMode::updateBarbs(void)
 			}
 	}
 
-void MetMode::updateLabels(void)
+void MetMode::collectLabels(const Grid& value,const Preset& preset,std::vector<LabelInstance>& labels) const
 	{
-	labelInstances.clear();
-	if(!haveResult)
-		return;
-	const Result& result=results.getLockedValue();
-	const Grid& value=result.fields.value;
-	const Preset& preset=result.preset;
-	
 	/* Walk along two east-west lines, away from the middle of the box where highs and lows tend to sit, and label each contour where it crosses: */
 	int border=int(ceil(borderWidth/mapWidth*double(gridSize[0])));
 	double cmPerCell=boxSize[0]/double(gridSize[0]);
@@ -573,12 +569,26 @@ void MetMode::updateLabels(void)
 					label.y=float((double(y)+0.5)*boxSize[1]/double(gridSize[1])-boxSize[1]*0.5);
 					label.value=float(preset.refValue+level*preset.contourInterval);
 					label.z=float((double(label.value)-preset.refValue)/preset.scalePerCm);
-					labelInstances.push_back(label);
+					labels.push_back(label);
 					lastLabelX=bx;
 					}
 				}
 			}
 		}
+	}
+
+void MetMode::updateLabels(void)
+	{
+	labelInstances.clear();
+	targetLabelInstances.clear();
+	if(!haveResult)
+		return;
+	const Result& result=results.getLockedValue();
+	collectLabels(result.fields.value,result.preset,labelInstances);
+	
+	/* The challenge target's dashed contours get labels too, so they can be matched to the printed map: */
+	if(haveTarget&&state.targetContours&&state.temperature==0&&targetFields.value.values.size()==result.fields.value.values.size())
+		collectLabels(targetFields.value,result.preset,targetLabelInstances);
 	}
 
 namespace {
@@ -634,7 +644,7 @@ void MetMode::drawLegend(bool linearOutput) const
 	bool draw=pass==1;
 	x=draw?rowStart:0.0f;
 	if(preset.kind==Preset::UpperAir)
-		snprintf(text,sizeof(text),"%g hPa height, contours every %g m",preset.level,preset.contourInterval);
+		snprintf(text,sizeof(text),"%s level: %g hPa height, contours every %g m",preset.level>600.0?"Lower":"Upper",preset.level,preset.contourInterval);
 	else
 		snprintf(text,sizeof(text),"Surface: sea-level pressure, contours every %g hPa",preset.contourInterval);
 	if(draw)
@@ -642,18 +652,25 @@ void MetMode::drawLegend(bool linearOutput) const
 	x+=font->calcStringSize(text)[0]+margin*3.0f;
 	
 	double lat=state.dynamics.latitude;
-	char dynamics[100];
+	char dynamics[160];
+	bool weakCoriolis=fabs(2.0*earthOmega*sin(lat*pi/180.0))<state.dynamics.minRate; // Too near the Equator for Coriolis to matter
 	if(!state.dynamics.coriolis)
-		snprintf(dynamics,sizeof(dynamics),"Coriolis OFF");
+		snprintf(dynamics,sizeof(dynamics),"Coriolis OFF: wind blows straight toward lower %s",preset.kind==Preset::UpperAir?"heights":"pressure");
+	else if(weakCoriolis)
+		snprintf(dynamics,sizeof(dynamics),"Coriolis ON  %g %s: too weak this near the Equator to matter",fabs(lat),lat>0.0?"N":(lat<0.0?"S":""));
 	else
 		snprintf(dynamics,sizeof(dynamics),"Coriolis ON  %g %s",fabs(lat),lat>0.0?"N":(lat<0.0?"S":""));
 	const char* balance=state.dynamics.gradient?"Gradient wind":"Geostrophic wind";
 	if(state.temperature!=0)
 		snprintf(text,sizeof(text),"%s   %s   Dashed: temperature every %g C, fixed in place",balance,dynamics,isothermInterval);
+	else if(haveNoBalance)
+		snprintf(text,sizeof(text),"%s   %s   Hatched: no balanced wind, the high is too sharp",balance,dynamics);
 	else if(state.dynamics.friction&&!preset.frictionApplies())
-		snprintf(text,sizeof(text),"%s   %s   Friction ON: no effect aloft",balance,dynamics);
-	else if(state.dynamics.r(preset.frictionApplies())>0.0)
-		snprintf(text,sizeof(text),"%s   %s   Friction %s: wind crosses contours at %.0f deg",balance,dynamics,state.dynamics.friction?"ON":"(minimum)",state.dynamics.crossAngle(preset.frictionApplies()));
+		snprintf(text,sizeof(text),"%s   %s   Friction ON: no effect at this level",balance,dynamics);
+	else if(state.dynamics.friction&&state.dynamics.coriolis&&!weakCoriolis)
+		snprintf(text,sizeof(text),"%s   %s   Friction ON: wind crosses contours at %.0f deg",balance,dynamics,state.dynamics.crossAngle(true));
+	else if(state.dynamics.friction)
+		snprintf(text,sizeof(text),"%s   %s   Friction ON",balance,dynamics);
 	else
 		snprintf(text,sizeof(text),"%s   %s   Friction OFF",balance,dynamics);
 	if(draw)
@@ -672,7 +689,7 @@ void MetMode::drawLegend(bool linearOutput) const
 	x=draw?rowStart:0.0f;
 	for(int bar=0;bar<2;++bar)
 		{
-		bool show=bar==0?state.fill:overlayKind!=0;
+		bool show=bar==0?(state.fill&&overlayKind==0):overlayKind!=0; // The fill's bar only while nothing covers the fill
 		if(!show)
 			continue;
 		const ColorMap& map=bar==0?fillMaps[colormapFade.current>0.5f?1:0]:overlayMap;
@@ -701,29 +718,51 @@ void MetMode::drawLegend(bool linearOutput) const
 		else if(bar==0)
 			snprintf(text,sizeof(text),"%g %s",state.fillRange[state.preset][1],preset.units());
 		else if(overlayKind==3)
-			snprintf(text,sizeof(text),"+%g %s sand minus target",differenceIntervals*preset.contourInterval,preset.units());
+			snprintf(text,sizeof(text),"+%g %s: red is sand too high, blue too low",differenceIntervals*preset.contourInterval,preset.units());
 		else if(overlayKind==5)
 			snprintf(text,sizeof(text),"+%g C/day temperature advection now (red: warming)",advectionMax);
 		else
-			snprintf(text,sizeof(text),"+%g x1e-5/s %s",overlayMax,overlayKind==4?"vorticity, sand minus target":(overlayKind==2?(preset.frictionApplies()?"convergence (rising air)":"convergence"):"vorticity"));
+			snprintf(text,sizeof(text),"+%g x1e-5/s %s",overlayMax,overlayKind==4?"vorticity, sand minus target":(overlayKind==2?(preset.frictionApplies()?"convergence (rising air)":"convergence"):"geostrophic vorticity (cyclonic +)"));
 		if(draw)
 			font->drawString(GLFont::Vector(x,y,0.0f),text);
 		x+=font->calcStringSize(text)[0]+margin*3.0f;
 		}
 	
-	if(state.barbs)
+	if(state.barbs&&state.arrows)
 		{
-		/* The barb key: 5, 10, and 50 kt, as west winds: */
+		/* The arrow key: one arrow at 50 kt: */
+		float full=float(state.barbSpacing/mapWidth*boxSize[0])*0.9f;
+		float keyLength=full*float(50.0/arrowFullSpeed);
+		BarbInstance arrow;
+		arrow.x=x+keyLength*0.5f;
+		arrow.y=y;
+		arrow.z=0.0f;
+		arrow.dx=1.0f;
+		arrow.dy=0.0f;
+		arrow.step=10;
+		glLineWidth(barbLineWidth);
+		glColor4f(1.0f,1.0f,1.0f,alpha);
+		if(draw)
+			drawArrow(arrow,full);
+		x+=keyLength+margin*0.5f;
+		if(draw)
+			font->drawString(GLFont::Vector(x,y,0.0f),"50 kt wind");
+		x+=font->calcStringSize("50 kt wind")[0]+margin*1.5f;
+		}
+	else if(state.barbs)
+		{
+		/* The barb key: 5, 10, and 50 kt, as west winds in the northern hemisphere and east winds in the southern, so the feathers stay inside the strip: */
 		static const int keySteps[3]={1,2,10};
 		static const char* keyLabels[3]={"5","10","50 kt"};
 		float keyLength=th*1.6f;
 		for(int i=0;i<3;++i)
 			{
 			BarbInstance barb;
-			barb.x=x+keyLength;
+			bool north=state.dynamics.latitude>=0.0;
+			barb.x=north?x+keyLength:x;
 			barb.y=y-th*0.3f;
 			barb.z=0.0f;
-			barb.dx=1.0f;
+			barb.dx=north?1.0f:-1.0f;
 			barb.dy=0.0f;
 			barb.step=keySteps[i];
 			glLineWidth(barbLineWidth);
@@ -748,6 +787,127 @@ void MetMode::drawLegend(bool linearOutput) const
 		font->setHAlignment(GLFont::Right);
 		font->drawString(GLFont::Vector(-left-margin,y,0.0f),text);
 		}
+	}
+
+void MetMode::drawArrow(const MetMode::BarbInstance& barb,float fullLength) const
+	{
+	if(barb.step<=0)
+		{
+		/* Calm: a small circle, as for barbs: */
+		glBegin(GL_LINE_LOOP);
+		float radius=fullLength*0.08f;
+		for(int i=0;i<16;++i)
+			{
+			float angle=float(i)*float(2.0*pi/16.0);
+			glVertex3f(barb.x+cosf(angle)*radius,barb.y+sinf(angle)*radius,barb.z);
+			}
+		glEnd();
+		return;
+		}
+	
+	/* The arrow is centered on its point, so it sits on the contour it belongs to however long it gets: */
+	float length=fullLength*float(double(barb.step)*5.0/arrowFullSpeed);
+	if(length>fullLength*1.6f)
+		length=fullLength*1.6f;
+	float tailX=barb.x-barb.dx*length*0.5f,tailY=barb.y-barb.dy*length*0.5f;
+	float tipX=barb.x+barb.dx*length*0.5f,tipY=barb.y+barb.dy*length*0.5f;
+	float head=length*0.3f;
+	if(head<fullLength*0.12f)
+		head=fullLength*0.12f;
+	if(head>fullLength*0.3f)
+		head=fullLength*0.3f;
+	float sideX=-barb.dy*head*0.45f,sideY=barb.dx*head*0.45f;
+	float baseX=tipX-barb.dx*head,baseY=tipY-barb.dy*head;
+	glBegin(GL_LINES);
+	glVertex3f(tailX,tailY,barb.z);
+	glVertex3f(baseX,baseY,barb.z);
+	glEnd();
+	glBegin(GL_TRIANGLES);
+	glVertex3f(tipX,tipY,barb.z);
+	glVertex3f(baseX+sideX,baseY+sideY,barb.z);
+	glVertex3f(baseX-sideX,baseY-sideY,barb.z);
+	glEnd();
+	glBegin(GL_LINE_LOOP);
+	glVertex3f(tipX,tipY,barb.z);
+	glVertex3f(baseX+sideX,baseY+sideY,barb.z);
+	glVertex3f(baseX-sideX,baseY-sideY,barb.z);
+	glEnd();
+	}
+
+void MetMode::notify(const std::string& text)
+	{
+	bannerText=text;
+	bannerUntil=Vrui::getApplicationTime()+4.0;
+	}
+
+void MetMode::drawBanner(void) const
+	{
+	/* A short notice of the last change, so everyone at the box sees what a key press did: */
+	double left=bannerUntil-Vrui::getApplicationTime();
+	if(left<=0.0||bannerText.empty())
+		return;
+	GLfloat alpha=GLfloat(left<0.5?left*2.0:1.0)*brightness.current;
+	float band=float(borderWidth/mapWidth*boxSize[0]);
+	font->setTextHeight(textHeight*1.5f);
+	font->setHAlignment(GLFont::Center);
+	font->setVAlignment(GLFont::VCenter);
+	font->setBackgroundColor(GLFont::Color(0.0f,0.0f,0.0f,alpha));
+	font->setForegroundColor(GLFont::Color(1.0f,1.0f,1.0f,alpha));
+	font->drawString(GLFont::Vector(0.0f,float(boxSize[1]*0.5)-band*1.7f,0.0f),bannerText.c_str());
+	}
+
+std::string MetMode::describeChange(const std::vector<std::string>& tokens) const
+	{
+	const std::string& c=tokens[0];
+	const Preset& preset=state.presets[state.preset];
+	char text[160];
+	text[0]='\0';
+	const char* onOff[2]={"OFF","ON"};
+	if(is(c,"coriolis"))
+		snprintf(text,sizeof(text),"Coriolis %s",onOff[state.dynamics.coriolis]);
+	else if(is(c,"hemisphere"))
+		snprintf(text,sizeof(text),"%s Hemisphere",state.dynamics.latitude<0.0?"Southern":"Northern");
+	else if(is(c,"latitude"))
+		snprintf(text,sizeof(text),"Latitude %g %s",fabs(state.dynamics.latitude),state.dynamics.latitude>0.0?"N":(state.dynamics.latitude<0.0?"S":""));
+	else if(is(c,"friction")||is(c,"frictionAngle"))
+		snprintf(text,sizeof(text),"Friction %s%s",onOff[state.dynamics.friction],state.dynamics.friction&&!preset.frictionApplies()?": no effect at this level":"");
+	else if(is(c,"balance"))
+		snprintf(text,sizeof(text),"%s",state.dynamics.gradient?"Gradient wind":"Geostrophic wind");
+	else if(is(c,"shading"))
+		snprintf(text,sizeof(text),"Colors show %s",state.shadeSpeed?"wind speed":(preset.kind==Preset::UpperAir?"height":"pressure"));
+	else if(is(c,"windSymbols"))
+		snprintf(text,sizeof(text),"Wind shown as %s",state.arrows?"arrows":"barbs");
+	else if(is(c,"fill"))
+		snprintf(text,sizeof(text),"Color fill %s",onOff[state.fill]);
+	else if(is(c,"contours"))
+		snprintf(text,sizeof(text),"Contours %s",onOff[state.contours]);
+	else if(is(c,"barbs"))
+		snprintf(text,sizeof(text),"Wind %s",onOff[state.barbs]);
+	else if(is(c,"markers"))
+		snprintf(text,sizeof(text),"H and L %s",onOff[state.markers]);
+	else if(is(c,"labels"))
+		snprintf(text,sizeof(text),"Contour labels %s",!state.labels?"OFF":(state.labelsLarge?"large":"small"));
+	else if(is(c,"legend"))
+		snprintf(text,sizeof(text),"Legend %s",onOff[state.legend]);
+	else if(is(c,"vorticity"))
+		snprintf(text,sizeof(text),"Vorticity shading %s",onOff[state.vorticity]);
+	else if(is(c,"convergence"))
+		snprintf(text,sizeof(text),"Convergence shading %s",onOff[state.convergence]);
+	else if(is(c,"advection"))
+		snprintf(text,sizeof(text),"Temperature advection shading %s",onOff[state.advection]);
+	else if(is(c,"temperature"))
+		snprintf(text,sizeof(text),"Temperature field: %s",state.temperature==0?"none":(state.temperature==1?"even gradient":"front"));
+	else if(is(c,"advectionExercise"))
+		snprintf(text,sizeof(text),"Temperature advection exercise");
+	else if(is(c,"metColormap"))
+		snprintf(text,sizeof(text),"Colors: %s",colormapNames[size_t(state.colormap)].c_str());
+	else if(is(c,"metContourInterval"))
+		snprintf(text,sizeof(text),"Contours every %g %s",preset.contourInterval,preset.units());
+	else if(is(c,"reset"))
+		snprintf(text,sizeof(text),"Reset to defaults");
+	else if(is(c,"challenge"))
+		snprintf(text,sizeof(text),"%s",challengeMessage.c_str());
+	return text;
 	}
 
 void MetMode::drawTemperatureLabels(void) const
@@ -850,16 +1010,28 @@ void MetMode::drawChallengeStrip(void) const
 	const Preset& preset=state.presets[state.preset];
 	if(state.showScore&&haveScore)
 		{
-		/* Round the bias to the precision it is shown at before choosing its wording: */
-		double bias=floor(fabs(score.heightBias)+0.5);
+		/* Heights are given in cm of sand, which is what a builder can act on: */
+		double cmPerUnit=1.0/preset.scalePerCm;
+		double bias=floor(fabs(score.heightBias)*cmPerUnit*10.0+0.5)*0.1;
 		if(bias==0.0)
-			snprintf(text,sizeof(text),"Height: level on average, error %.0f %s, pattern match %.2f",score.heightRmse,preset.units(),score.heightCorrelation);
+			snprintf(text,sizeof(text),"Height: level on average, off by %.1f cm, shape match %.2f",score.heightRmse*cmPerUnit,score.heightCorrelation);
 		else
-			snprintf(text,sizeof(text),"Height: %.0f %s too %s, error %.0f %s, pattern match %.2f",bias,preset.units(),score.heightBias>0.0?"high":"low",score.heightRmse,preset.units(),score.heightCorrelation);
+			snprintf(text,sizeof(text),"Height: %.1f cm too %s, off by %.1f cm, shape match %.2f",bias,score.heightBias>0.0?"high":"low",score.heightRmse*cmPerUnit,score.heightCorrelation);
 		font->drawString(GLFont::Vector(x,y,0.0f),text);
 		x+=font->calcStringSize(text)[0]+margin*3.0f;
+		if(score.haveFeature)
+			{
+			const char* feature=score.featureIsTrough?(score.haveAxis?"Trough axis":"Low"):(score.haveAxis?"Ridge axis":"High");
+			double offsetCm=score.featureOffset*0.001/mapWidth*boxSize[0];
+			if(score.haveAxis)
+				snprintf(text,sizeof(text),"%s: %.0f deg off, %.0f cm away",feature,score.axisAngleError,offsetCm);
+			else
+				snprintf(text,sizeof(text),"%s: %.0f cm away",feature,offsetCm);
+			font->drawString(GLFont::Vector(x,y,0.0f),text);
+			x+=font->calcStringSize(text)[0]+margin*3.0f;
+			}
 		if(score.haveVorticity)
-			snprintf(text,sizeof(text),"Vorticity: error %.1f x1e-5/s, pattern match %.2f",score.vorticityRmse,score.vorticityCorrelation);
+			snprintf(text,sizeof(text),"Vorticity: off by %.1f x1e-5/s, match %.2f",score.vorticityRmse,score.vorticityCorrelation);
 		else
 			snprintf(text,sizeof(text),"Vorticity: no score%s",state.dynamics.coriolis?"":" with Coriolis off");
 		font->drawString(GLFont::Vector(x,y,0.0f),text);
@@ -921,6 +1093,8 @@ void MetMode::readDefaults(std::istream& file)
 			state.convergence=on&&!state.vorticity;
 		else if(key=="shading")
 			state.shadeSpeed=word=="speed";
+		else if(key=="windSymbols")
+			state.arrows=word=="arrows";
 		else if(key=="colormap")
 			{
 			for(size_t i=0;i<colormapNames.size();++i)
@@ -980,6 +1154,7 @@ void MetMode::writeDefaults(std::ostream& file) const
 	file<<"vorticity "<<(state.vorticity?"on":"off")<<std::endl;
 	file<<"convergence "<<(state.convergence?"on":"off")<<std::endl;
 	file<<"shading "<<(state.shadeSpeed?"speed":"height")<<std::endl;
+	file<<"windSymbols "<<(state.arrows?"arrows":"barbs")<<std::endl;
 	file<<"colormap "<<colormapNames[size_t(state.colormap)]<<std::endl;
 	file<<"smoothing "<<state.sigma1<<' '<<state.sigma2<<std::endl;
 	file<<"barbSpacing "<<state.barbSpacing<<std::endl;
@@ -1031,6 +1206,8 @@ void MetMode::writeStatus(void)
 	status<<"crossAngle "<<state.dynamics.crossAngle(preset.frictionApplies())<<std::endl;
 	status<<"balance "<<(state.dynamics.gradient?"gradient":"geostrophic")<<std::endl;
 	status<<"shading "<<(state.shadeSpeed?"speed":"height")<<std::endl;
+	status<<"windSymbols "<<(state.arrows?"arrows":"barbs")<<std::endl;
+	status<<"upperLevel "<<upperLevel<<std::endl;
 	status<<"frictionApplies "<<(preset.frictionApplies()?"yes":"no")<<std::endl;
 	status<<"fill "<<(state.fill?"on":"off")<<std::endl;
 	status<<"contours "<<(state.contours?"on":"off")<<std::endl;
@@ -1057,6 +1234,14 @@ void MetMode::writeStatus(void)
 		status<<"scoreHeightBias "<<score.heightBias<<std::endl;
 		status<<"scoreHeightRmse "<<score.heightRmse<<std::endl;
 		status<<"scoreHeightCorrelation "<<score.heightCorrelation<<std::endl;
+		status<<"scoreCmPerUnit "<<1.0/state.presets[state.preset].scalePerCm<<std::endl;
+		if(score.haveFeature)
+			{
+			status<<"scoreFeature "<<(score.featureIsTrough?"trough":"ridge")<<std::endl;
+			status<<"scoreFeatureOffsetCm "<<score.featureOffset*0.001/mapWidth*boxSize[0]<<std::endl;
+			if(score.haveAxis)
+				status<<"scoreAxisAngleError "<<score.axisAngleError<<std::endl;
+			}
 		if(score.haveVorticity)
 			{
 			status<<"scoreVorticityRmse "<<score.vorticityRmse<<std::endl;
@@ -1075,6 +1260,7 @@ MetMode::MetMode(const Misc::ConfigurationFileSection& cfg,const std::string& co
 	 haveTarget(false),haveScore(false),overlayKind(0),
 	 inputVersion(0),inputFrameVersion(0),keepRunning(false),
 	 haveResult(false),fieldVersion(0),
+	 bannerUntil(-1000.0),haveNoBalance(false),
 	 lastBarbUpdate(-1000.0),barbsDirty(true),
 	 pendingAction(0),pendingPreset(0),
 	 lastFrameTime(0.0),
@@ -1096,12 +1282,14 @@ MetMode::MetMode(const Misc::ConfigurationFileSection& cfg,const std::string& co
 	std::string presetName=cfg.retrieveValue<std::string>("./preset","upper");
 	state.preset=is(presetName,"surface")?1:(is(presetName,"850")?2:0);
 	}
-	state.presets[0]=Preset::upperAir();
-	state.presets[0].refValue=cfg.retrieveValue<double>("./upperAirBaseValue",5520.0);
+	/* The upper level is 300 hPa, where both vorticity and divergence are at home; 500 hPa remains as a configuration choice: */
+	upperLevel=cfg.retrieveValue<int>("./upperLevel",300)==500?500:300;
+	state.presets[0]=upperLevel==500?Preset::upperAir():Preset::upperAir300();
+	state.presets[0].refValue=cfg.retrieveValue<double>("./upperAirBaseValue",upperLevel==500?5520.0:9120.0);
 	state.presets[0].scalePerCm=cfg.retrieveValue<double>("./upperAirScale",48.0);
 	state.presets[0].contourInterval=cfg.retrieveValue<double>("./upperAirContourInterval",60.0);
-	state.fillRange[0][0]=cfg.retrieveValue<double>("./upperAirFillMin",5040.0);
-	state.fillRange[0][1]=cfg.retrieveValue<double>("./upperAirFillMax",6000.0);
+	state.fillRange[0][0]=cfg.retrieveValue<double>("./upperAirFillMin",state.presets[0].refValue-480.0);
+	state.fillRange[0][1]=cfg.retrieveValue<double>("./upperAirFillMax",state.presets[0].refValue+480.0);
 	state.presets[2]=Preset::lowerAir();
 	state.presets[2].refValue=cfg.retrieveValue<double>("./lowerAirBaseValue",1500.0);
 	state.presets[2].scalePerCm=cfg.retrieveValue<double>("./lowerAirScale",15.0);
@@ -1136,11 +1324,11 @@ MetMode::MetMode(const Misc::ConfigurationFileSection& cfg,const std::string& co
 	targetDir=cfg.retrieveValue<std::string>("./targetDir","");
 	if(targetDir.empty())
 		targetDir=configDir+"/Met/Targets";
-	differenceIntervals=cfg.retrieveValue<double>("./differenceIntervals",2.0);
+	differenceIntervals=cfg.retrieveValue<double>("./differenceIntervals",4.0);
 	state.legend=cfg.retrieveValue<bool>("./legend",true);
 	state.vorticity=cfg.retrieveValue<bool>("./vorticity",false);
 	state.convergence=cfg.retrieveValue<bool>("./convergence",false);
-	state.showFrameTime=cfg.retrieveValue<bool>("./showFrameTime",true);
+	state.showFrameTime=cfg.retrieveValue<bool>("./showFrameTime",false);
 	state.sigma1=cfg.retrieveValue<double>("./smoothing",150.0);
 	state.sigma2=cfg.retrieveValue<double>("./overlaySmoothing",300.0);
 	state.barbSpacing=cfg.retrieveValue<double>("./barbSpacing",200.0);
@@ -1150,6 +1338,8 @@ MetMode::MetMode(const Misc::ConfigurationFileSection& cfg,const std::string& co
 	
 	overlayMax=cfg.retrieveValue<double>("./overlayMax",20.0);
 	speedFillMax=cfg.retrieveValue<double>("./speedFillMax",150.0);
+	arrowFullSpeed=cfg.retrieveValue<double>("./arrowFullSpeed",100.0);
+	state.arrows=is(cfg.retrieveValue<std::string>("./windSymbols","barbs"),"arrows");
 	state.shadeSpeed=cfg.retrieveValue<bool>("./shadeSpeed",false);
 	state.dynamics.gradient=cfg.retrieveValue<bool>("./gradientWind",false);
 	borderWidth=cfg.retrieveValue<double>("./borderWidth",150.0);
@@ -1360,6 +1550,7 @@ void MetMode::frame(void)
 		if(pendingAction==1)
 			{
 			state.preset=pendingPreset;
+			notify(state.preset==1?"Surface: sea-level pressure":(state.presets[state.preset].level>600.0?"Lower level: 850 hPa":(upperLevel==500?"Upper level: 500 hPa":"Upper level: 300 hPa")));
 			state.dynamics.friction=state.preset==1;
 			pushProcessSettings();
 			updateTargetFields();
@@ -1396,7 +1587,7 @@ void MetMode::frame(void)
 	if(stateVersion!=writtenStateVersion)
 		writeStatus();
 	
-	if(fading||barbsDirty)
+	if(fading||barbsDirty||now<bannerUntil)
 		Vrui::scheduleUpdate(now+1.0/60.0);
 	}
 
@@ -1703,6 +1894,19 @@ bool MetMode::command(const std::vector<std::string>& tokens)
 			ok=false;
 		barbSteps.clear();
 		}
+	else if(is(c,"windSymbols"))
+		{
+		/* Barbs, or arrows for people who have not learned barbs yet: */
+		if(tokens.size()==1||is(tokens[1],"toggle"))
+			state.arrows=!state.arrows;
+		else if(is(tokens[1],"arrows"))
+			state.arrows=true;
+		else if(is(tokens[1],"barbs"))
+			state.arrows=false;
+		else
+			ok=false;
+		state.barbs=true;
+		}
 	else if(is(c,"shading"))
 		{
 		/* What the color fill shows: the field itself, or wind speed: */
@@ -1744,6 +1948,14 @@ bool MetMode::command(const std::vector<std::string>& tokens)
 	
 	if(!ok)
 		std::cerr<<"MetMode: Malformed "<<c<<" command"<<std::endl;
+	if(state.temperature!=0)
+		buildTemperature(); // It follows the hemisphere
+	if(ok)
+		{
+		std::string notice=describeChange(tokens);
+		if(!notice.empty())
+			notify(notice);
+		}
 	updateTargets();
 	changed();
 	Vrui::requestUpdate();
@@ -1871,6 +2083,7 @@ void MetMode::render(const PTransform& projectionModelview,GLContextData& contex
 		if(overlayKind==2)
 			calcDivergence(fields,preset,state.dynamics,divergence);
 		bool useTemperature=state.temperature!=0&&temperatureGrid.values.size()==numTexels;
+		bool noBalance=false;
 		Grid advection;
 		if(overlayKind==5&&useTemperature)
 			calcTemperatureAdvection(fields,preset,state.dynamics,temperatureGrid,advection);
@@ -1892,8 +2105,15 @@ void MetMode::render(const PTransform& projectionModelview,GLContextData& contex
 				texels[i*4+2]=GLfloat(double(temperatureGrid.values[i])*preset.contourInterval/isothermInterval); // Scaled so the dashed layer's contour spacing becomes the isotherm interval
 			else
 				texels[i*4+2]=useTarget?GLfloat(double(targetFields.value.values[i])-preset.refValue):0.0f;
-			texels[i*4+3]=GLfloat(calcWind(fields.gradX.values[i],fields.gradY.values[i],fields.curvature.values[i],preset,state.dynamics).speed()*msToKnots);
+			if(gradientBalanceExists(fields.curvature.values[i],preset,state.dynamics))
+				texels[i*4+3]=GLfloat(calcWind(fields.gradX.values[i],fields.gradY.values[i],fields.curvature.values[i],preset,state.dynamics).speed()*msToKnots);
+			else
+				{
+				texels[i*4+3]=-40.0f; // Marks cells with no balanced wind; the shader hatches them
+				noBalance=true;
+				}
 			}
+		haveNoBalance=noBalance;
 		glTexSubImage2D(GL_TEXTURE_2D,0,0,0,gridSize[0],gridSize[1],GL_RGBA,GL_FLOAT,&texels[0]);
 		dataItem->fieldVersion=fieldVersion;
 		}
@@ -1915,7 +2135,9 @@ void MetMode::render(const PTransform& projectionModelview,GLContextData& contex
 		dataItem->surfaceShader.uploadUniform(0.0f,GLfloat(1.0/speedFillMax),haveResult?fillOpacity.current:0.0f,colormapFade.current);
 	else
 		dataItem->surfaceShader.uploadUniform(GLfloat(range[0]-preset.refValue),GLfloat(1.0/(range[1]-range[0])),haveResult?fillOpacity.current:0.0f,colormapFade.current);
-	double overlayFactor=overlayKind==3||overlayKind==5?1.0:(overlayKind==2?1.0:calcVorticity(1.0,preset,state.dynamics))*1.0e5;
+	/* Vorticity is shaded as cyclonic or anticyclonic, so lows have the same color in both hemispheres: */
+	double cyclonic=state.dynamics.latitude<0.0?-1.0:1.0;
+	double overlayFactor=overlayKind==3||overlayKind==5?1.0:(overlayKind==2?1.0:cyclonic*calcVorticity(1.0,preset,state.dynamics))*1.0e5;
 	double overlayEnd=overlayKind==3?differenceIntervals*preset.contourInterval:(overlayKind==5?advectionMax:overlayMax);
 	dataItem->surfaceShader.uploadUniform(GLfloat(overlayFactor),GLfloat(1.0/overlayEnd),haveResult?overlayOpacity.current:0.0f,GLfloat(borderWidth/mapWidth));
 	dataItem->surfaceShader.uploadUniform(GLfloat(1.0/preset.contourInterval),haveResult?contourOpacity.current:0.0f,contourWidth*0.5f,baseContourWidth*0.5f);
@@ -1965,8 +2187,14 @@ void MetMode::render(const PTransform& projectionModelview,GLContextData& contex
 			glLineWidth(pass==0?barbLineWidth+2.5f:barbLineWidth);
 			GLfloat shade=pass==0?1.0f:0.0f;
 			glColor4f(shade,shade,shade,barbOpacity.current*brightness.current*(pass==0?0.7f:1.0f));
+			float full=float(state.barbSpacing/mapWidth*boxSize[0])*0.9f;
 			for(std::vector<BarbInstance>::const_iterator bIt=barbInstances.begin();bIt!=barbInstances.end();++bIt)
-				drawBarb(*bIt,feathersLeft);
+				{
+				if(state.arrows)
+					drawArrow(*bIt,full);
+				else
+					drawBarb(*bIt,feathersLeft);
+				}
 			}
 		}
 	
@@ -2010,9 +2238,26 @@ void MetMode::render(const PTransform& projectionModelview,GLContextData& contex
 	
 	if(legendOpacity.current>0.0f)
 		drawLegend(glIsEnabled(GL_FRAMEBUFFER_SRGB));
+	if(targetOpacity.current>0.0f&&!targetLabelInstances.empty())
+		{
+		/* The target's labels are dark on light, the reverse of the sand's own, and sit just below their line: */
+		font->setTextHeight(labelHeights[state.labelsLarge?1:0]);
+		font->setHAlignment(GLFont::Center);
+		font->setVAlignment(GLFont::Top);
+		GLfloat alpha=targetOpacity.current*brightness.current;
+		font->setBackgroundColor(GLFont::Color(1.0f,1.0f,1.0f,alpha));
+		font->setForegroundColor(GLFont::Color(0.0f,0.0f,0.0f,alpha));
+		for(std::vector<LabelInstance>::const_iterator lIt=targetLabelInstances.begin();lIt!=targetLabelInstances.end();++lIt)
+			{
+			char text[32];
+			snprintf(text,sizeof(text),"%g",double(lIt->value));
+			font->drawString(GLFont::Vector(lIt->x,lIt->y,lIt->z),text);
+			}
+		}
 	drawNorthArrow();
 	if(state.temperature!=0)
 		drawTemperatureLabels();
+	drawBanner();
 	if(challengeOpacity.current>0.0f&&haveTarget)
 		drawChallengeStrip();
 	

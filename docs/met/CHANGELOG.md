@@ -40,6 +40,24 @@ Changes relative to Augmented Reality Sandbox 5.1 (upstream commit
 - `rain` and `drain` commands, hold-to-rain buttons on the control
   panel, and a `hold` option for keypad keys, so topography mode needs
   no Vrui tool binding.
+- Three levels: upper (300 hPa), lower (850 hPa), and surface. 500 hPa
+  remains as a configuration choice.
+- Coriolis off no longer speeds the wind up: it turns it straight toward
+  lower heights at the speed it had.
+- Gradient wind is exact up to its limit of twice geostrophic. Where a
+  high is too sharp for any balance, the sand is hatched and no wind or
+  convergence is drawn.
+- Vorticity is shaded cyclonic or anticyclonic, the same color for lows
+  in both hemispheres, and labeled geostrophic.
+- Wind can be drawn as centered arrows in place of barbs.
+- Every change shows as a short notice on the sand.
+- The legend says so when Coriolis is too weak to matter near the
+  Equator, and shows a color bar only for what is shaded.
+- Challenge: the shape match ignores the background slope; a trough or
+  ridge axis comparison; scores in cm of sand; labeled, thicker target
+  contours; a wider difference map; handouts with H and L marks and the
+  sand depth per contour.
+- The temperature field is cold toward the pole in either hemisphere.
 - Save current settings as default, and restore the original defaults,
   from the control panel; refused during a lesson, and the starting
   mode stays in the configuration file.

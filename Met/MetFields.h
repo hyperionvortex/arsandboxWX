@@ -91,8 +91,8 @@ struct Preset
 		};
 	Kind kind;
 	double refValue; // Field value at the base plane (5520 m or 1000 hPa)
-	double scalePerCm; // Field units per cm of sand height (60 m or 4 hPa)
-	double contourInterval; // Field units between contours (60 m or 4 hPa)
+	double scalePerCm; // Field units per cm of sand height
+	double contourInterval; // Field units between contours
 	bool frictionFelt; // Whether the level is near enough to the ground for friction to act: true at the surface, false aloft
 	double level; // Pressure level in hPa, or 0 for the surface
 	
@@ -104,6 +104,11 @@ struct Preset
 	static Preset surface(void)
 		{
 		Preset result={Surface,1000.0,4.0,4.0,true,0.0};
+		return result;
+		}
+	static Preset upperAir300(void) // 300 hPa height: jet level, where both vorticity and divergence are at home
+		{
+		Preset result={UpperAir,9120.0,48.0,60.0,false,300.0};
 		return result;
 		}
 	static Preset lowerAir(void) // 850 hPa height. Friction can reach this level in places, but the sandbox assumes it does not, so the friction switch is not part of any exercise there
@@ -200,7 +205,8 @@ void calcFields(const Grid& heightCm,const Preset& preset,double cellSize,double
 
 Wind calcWind(double gradX,double gradY,const Preset& preset,const Dynamics& dynamics); // Geostrophic wind, with friction where it applies, for a field gradient in field units per m
 Wind calcWind(double gradX,double gradY,double curvature,const Preset& preset,const Dynamics& dynamics); // The same, adjusted to gradient wind balance if the dynamics ask for it
-double gradientWindFactor(double curvature,const Preset& preset,const Dynamics& dynamics); // Ratio of gradient to geostrophic wind speed for the given curvature term: below 1 around lows, above 1 around highs, where it is capped at 2
+bool gradientBalanceExists(double curvature,const Preset& preset,const Dynamics& dynamics); // False where gradient wind is selected and a high is curved too tightly for any balanced wind
+double gradientWindFactor(double curvature,const Preset& preset,const Dynamics& dynamics); // Ratio of gradient to geostrophic wind speed for the given curvature term: below 1 around lows, above 1 and up to 2 around highs, and 0 where no balance exists
 void calcTemperatureAdvection(const Fields& fields,const Preset& preset,const Dynamics& dynamics,const Grid& temperature,Grid& advection); // Temperature advection -V.grad(T) in degrees per second, for the wind as plotted and a temperature grid in degrees; positive is warming
 void calcDivergence(const Fields& fields,const Preset& preset,const Dynamics& dynamics,Grid& divergence); // Divergence in 1/s of the wind that calcWind gives, taken from the more strongly smoothed field
 double calcVorticity(double laplacian,const Preset& preset,const Dynamics& dynamics); // Relative vorticity in 1/s

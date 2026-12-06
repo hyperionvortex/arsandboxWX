@@ -2,12 +2,13 @@ MetSandboxTarget 1
 # Written by tools/challenge/make_target.py. Format: see Met/Challenge.h.
 name Positively tilted trough
 preset upper
-refValue 5520
+level 300
+refValue 9120
 scalePerCm 48
 contourInterval 60
 mapWidthKm 3000
 colormap viridis
-fillRange 5040 6000
+fillRange 8640 9600
 orientation north
 source lesson pattern: positive-tilt-trough
 gridSize 160 120

@@ -49,7 +49,7 @@ result = run(prefix, "--name", "Cut-off low", *pattern)
 check(isinstance(result, dict), "an idealized target is made")
 if isinstance(result, dict):
     check(all(os.path.getsize(f) > 1000 for f in result["files"]) and len(result["files"]) == 4, "the target file and three maps are written")
-    check(result["ref"] == 5520.0, "level sand stands for the average rounded to a contour (5520 m)")
+    check(result["ref"] == 9120.0, "level sand stands for the upper level's base value (9120 m)")
     check(abs(result["mean_cm"]) <= 0.5, "the average sand height is within half a contour of level (%.2f cm)" % result["mean_cm"])
     check(abs(result["dig"] - 5.0) < 0.25, "the dig depth is reported (%.1f cm for a 240 m low)" % result["dig"])
     check(not result["notes"], "no warnings for a target that fits")
@@ -153,6 +153,18 @@ back = run(os.path.join(work, "back"), "--no-pdf", "--lesson", "bentback-ridge")
 check(np.abs(fold - back[:, ::-1]).max() < 1e-6, "the bent-back ridge is the mirror image of the foldover ridge")
 check(isinstance(run(os.path.join(work, "x"), "--no-pdf", "--lesson", "occlusion"), str), "an unknown lesson is an error")
 check(isinstance(run(os.path.join(work, "x"), "--no-pdf", "--lesson", "neutral-trough", "--feature", "low:0,0,100,300"), str), "a lesson cannot be mixed with other sources")
+
+# Highs and lows for the handout
+bowl = -np.exp(-0.5 * ((x + 400.0) ** 2 + y**2) / 300.0**2) * 200.0 + np.exp(-0.5 * ((x - 500.0) ** 2 + (y - 100.0) ** 2) / 300.0**2) * 150.0
+marks = mt.find_extrema(bowl, 60.0)
+check(len(marks) == 2 and sorted(m[0] for m in marks) == [False, True], "one low and one high are marked on a map that has one of each")
+check(mt.find_extrema(np.zeros((120, 160)), 60.0) == [], "a flat map gets no marks")
+
+# Levels
+result = run(os.path.join(work, "lvl300"), "--no-pdf", "--feature", "low:0,0,120,300")
+check(isinstance(result, dict) and abs(result["ref"] - 9120.0) < 1e-9 and "level 300" in open(os.path.join(work, "lvl300.mst")).read(), "the upper level is 300 hPa, with level sand at 9120 m")
+result = run(os.path.join(work, "lvl500"), "--no-pdf", "--preset", "upper500", "--feature", "low:0,0,120,300")
+check(isinstance(result, dict) and abs(result["ref"] - 5520.0) < 1e-9 and "level 500" in open(os.path.join(work, "lvl500.mst")).read() and "preset upper\n" in open(os.path.join(work, "lvl500.mst")).read(), "500 hPa remains available as upper500")
 
 # Bad input:
 check(isinstance(run(os.path.join(work, "x"), "--no-pdf"), str), "no source is an error")

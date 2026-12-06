@@ -43,6 +43,7 @@ tools/challenge/make_target.py:
 Header keys:
   name <text>             shown in the legend and on the printed map
   preset upper|surface    what the sand represents
+  level <hPa>             pressure level of an upper preset (300 if absent)
   refValue <number>       field value at the base plane (m or hPa)
   scalePerCm <number>     field units per cm of sand height
   contourInterval <n>     field units between contours
@@ -84,7 +85,12 @@ struct Score
 	int numCells; // Number of grid cells compared
 	double heightBias; // Mean of student minus target, in field units; positive means built too high
 	double heightRmse; // Root-mean-square difference after removing the bias, in field units
-	double heightCorrelation; // Pattern correlation of the two fields about their own means
+	double heightCorrelation; // Pattern correlation of the two fields after taking each one's overall tilt out, so a background slope cannot pass for a matching trough
+	bool haveFeature; // Whether the target has a trough or ridge to compare, and the sand has one of the same kind
+	bool featureIsTrough; // Whether that feature is a trough (or low) rather than a ridge (or high)
+	double featureOffset; // Distance in m between the feature's center in the sand and in the target
+	bool haveAxis; // Whether the target's feature is long enough to have an axis
+	double axisAngleError; // Angle in degrees, 0 to 90, between the feature's axis in the sand and in the target
 	bool haveVorticity; // False if there is no vorticity to compare (Coriolis off, or both fields flat)
 	double vorticityRmse; // Root-mean-square vorticity difference in 1e-5/s
 	double vorticityCorrelation; // Pattern correlation of the two vorticity fields

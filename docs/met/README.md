@@ -80,8 +80,9 @@ toggle.
 | `latitude <degrees>\|up\|down` | Signed latitude, -90 to 90, in 5 degree steps straight through the equator. Stepping switches Coriolis on |
 | `friction <switch>` | Friction on or off. It acts only at the surface: aloft the switch changes nothing, and the legend says so |
 | `balance geostrophic\|gradient\|toggle` | The wind balance. Gradient wind adds the centrifugal force of curved flow: slower than geostrophic around lows, faster around highs |
-| `preset upper\|850\|surface\|toggle` | What the sand represents: 500 hPa height, 850 hPa height, or sea-level pressure. `toggle` goes between 500 hPa and the surface |
-| `temperature off\|gradient\|front\|next` | A fixed temperature field, drawn as dashed, labelled isotherms: colder to the north, either evenly or across a front |
+| `preset upper\|850\|surface\|toggle` | What the sand represents: the upper level (300 hPa height), the lower level (850 hPa height), or the surface (sea-level pressure). `toggle` goes between the upper level and the surface |
+| `windSymbols barbs\|arrows\|toggle` | Draw the wind as barbs, or as arrows centered on each point whose length grows with the wind |
+| `temperature off\|gradient\|front\|next` | A fixed temperature field, drawn as dashed, labeled isotherms: colder to the north, either evenly or across a front |
 | `advection <switch>` | Shade temperature advection, in degrees C per day, for the wind as plotted; red is warming. It uses the overlay |
 | `advectionExercise` | Sets up the exercise in one step: 850 hPa, the temperature gradient, advection shaded, color fill off |
 | `shading height\|speed\|toggle` | What the color fill shows: the field itself, or wind speed from 0 to `speedFillMax` kt |
@@ -193,24 +194,37 @@ pressure gradient force G, Coriolis, and linear friction:
 and the wind crosses contours toward lower values at `arctan(r / f)`.
 `c` in G is g for the upper-air preset and 1/rho for the surface preset.
 
-**Friction is felt only near the ground.** Each preset says whether
-friction acts at its level: yes at the surface, no at 500 hPa. Aloft the
-friction switch still toggles, and the legend reads "Friction ON: no
-effect aloft", but r stays zero, so students see that nothing changes.
+**Friction is felt only near the ground.** Each level says whether
+friction acts there: yes at the surface, no at the upper and lower
+levels. Aloft the friction switch still toggles, and the sand shows
+"Friction ON: no effect at this level", but nothing else changes.
+
+**Coriolis off** turns the wind to blow straight toward lower heights
+and leaves its speed as it was with Coriolis on at that latitude.
+Coriolis changes the wind's direction, not its speed; in reality the air
+would then keep accelerating, which the sandbox does not show.
+
+**Near the Equator** (below about 15 degrees) Coriolis is too weak to
+balance the pressure gradient. Speeds are held at their 15 degree value,
+the wind crosses the contours, and the legend says that switching
+Coriolis changes little there.
 
 **Gradient wind** (`balance gradient`) keeps the direction and scales
-the speed by `2 / (1 + sqrt(1 + 4 c T / f^2))`, where T is the field's
-second derivative along its own contour (contour curvature times
-gradient magnitude, positive around lows). That is the solution of
-`K V^2 + |f| V = |f| Vg` that tends to Vg for straight flow: winds are
-subgeostrophic around lows and supergeostrophic around highs. Around a
-high there is no balance once `4 c T / f^2` falls below -1, where the
-ratio would be 2; within 0.3 of that limit the square root's argument
-is rounded off so the ratio reaches 2 with a finite slope. With
-Coriolis off there is no adjustment.
+the speed by `2 / (1 + sqrt(1 + x))`, with `x = 4 c T / f^2` and T the
+field's second derivative along its own contour (contour curvature
+times gradient magnitude, positive around lows). That is the solution
+of `K V^2 + |f| V = |f| Vg` that tends to Vg for straight flow: winds
+are subgeostrophic around lows and supergeostrophic around highs, up to
+twice geostrophic at `x = -1`. Past that a high is curved too tightly
+for any balanced wind. Sand ridges often are: such areas are hatched,
+get no barbs, and the legend says "no balanced wind, the high is too
+sharp". Flattening the high clears the hatching, which is the lesson.
+With Coriolis off there is no adjustment.
 
-**Vorticity** is geostrophic: `f c lap / (f^2 + r^2)`, with `lap` the
-Laplacian of the more strongly smoothed field.
+**Vorticity** is geostrophic, `f c lap / (f^2 + r^2)` with `lap` the
+Laplacian of the more strongly smoothed field, and is labeled so even
+when gradient wind is selected. It is shaded as cyclonic (positive) or
+anticyclonic, so lows have the same color in both hemispheres.
 
 **Convergence** is the negative divergence of the wind as plotted,
 taken by finite differences from the more strongly smoothed field. So:
@@ -221,13 +235,22 @@ taken by finite differences from the more strongly smoothed field. So:
 - at the surface, friction turns the wind into lows, and convergence
   there is `r c lap / (f^2 + r^2)` plus the gradient wind's share.
 
-It is shaded only, with no zero line.
+It is shaded only, with no zero line, and left blank in and next to
+areas with no balanced wind.
 
-Friction is set as the cross-contour angle. To keep winds bounded where
-f is zero or small, `sqrt(f^2 + r^2)` is never allowed below `minRate`
-(by default the Coriolis parameter at 15 degrees latitude). Below that
-latitude, and with Coriolis off, friction is raised to make up the
-difference, and the legend shows the angle that actually results.
+### Levels
+
+| Level | Sand is | Level sand | Per cm of sand | Contours |
+| --- | --- | --- | --- | --- |
+| Upper level | 300 hPa height | 9120 m | 48 m | 60 m |
+| Lower level | 850 hPa height | 1500 m | 15 m | 30 m |
+| Surface | Sea-level pressure | 1000 hPa | 3.2 hPa | 4 hPa |
+
+The upper level is 300 hPa because both vorticity and divergence belong
+at jet level. 500 hPa is still there: set `upperLevel 500` and the 500
+hPa values in `SARndbox.cfg` (the comment there lists them), and make
+challenge targets with `--preset upper500`. A target file carries its
+own level, so a 500 hPa target loads correctly either way.
 
 ### Temperature advection exercise
 
@@ -250,9 +273,9 @@ sand, and the wind runs along the isotherms and the shading fades.
 
 ### Scales
 
-Level sand is 5520 m, and each cm of sand is 48 m, so the floor of the
-box this was developed on (10 cm down) is 5040 m and a 10 cm pile is
-6000 m; the color fill runs from 5040 to 6000 m. The box's long side is
+At the upper level, level sand is 9120 m and each cm of sand is 48 m,
+so the floor of the box this was developed on (10 cm down) is 8640 m
+and a 10 cm pile is 9600 m; the color fill runs from 8640 to 9600 m. The box's long side is
 3000 km. On recordings of that box at 45 degrees latitude, geostrophic
 winds came out as follows:
 
@@ -341,11 +364,12 @@ the border band left out and both smoothed the same way:
 
 | Score | Meaning |
 | --- | --- |
-| Height: too high / too low | Mean of sand minus target |
-| Height: error | Root-mean-square difference after removing that mean |
-| Height: pattern match | Correlation of the two fields, 1 for the same shape |
-| Vorticity: error | Root-mean-square difference in 10⁻⁵ s⁻¹ |
-| Vorticity: pattern match | Correlation of the two vorticity fields |
+| Height: too high / too low | Mean of sand minus target, in cm of sand |
+| Height: off by | Root-mean-square difference after removing that mean, in cm of sand |
+| Height: shape match | Correlation of the two fields after each one's overall tilt is taken out, 1 for the same shape. Without that step a map's background slope dominates: a plain slope scored 0.84 against a trough on that slope, and now scores 0.03 |
+| Trough or ridge axis | Angle between the axis of the sand's main trough (or ridge) and the target's, and how far apart their centers are. A positively tilted trough built for a negatively tilted target reads about 70 degrees off |
+| Vorticity: off by | Root-mean-square difference in 10⁻⁵ s⁻¹ |
+| Vorticity: match | Correlation of the two vorticity fields |
 
 A low in the right place that is too wide and shallow keeps a good
 height match and loses on vorticity; that is the intended lesson. The
@@ -355,6 +379,10 @@ holds the last steady value wherever hands are in the way.
 synthetic surface from the command line, with no sandbox running.
 
 The target file format is documented in `Met/Challenge.h`.
+Every change made from the keypad or panel shows as a short notice on
+the sand for a few seconds ("Friction ON: no effect at this level"), so
+everyone at the box can see what a key press did.
+
 `etc/Met/Targets` holds three ready-made examples: `example-low-and-high`
 (idealized), and `example-gfs-2026-11-28` and
 `example-gfs-slp-2026-11-28` (the real 500 hPa and sea-level pressure

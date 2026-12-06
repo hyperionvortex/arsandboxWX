@@ -2,6 +2,7 @@ MetSandboxTarget 1
 # Written by tools/challenge/make_target.py. Format: see Met/Challenge.h.
 name 500 hPa, 28 Nov 2026 12Z
 preset upper
+level 500
 refValue 5460
 scalePerCm 48
 contourInterval 60

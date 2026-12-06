@@ -134,6 +134,16 @@ int main(int argc,char* argv[])
 		else
 			std::printf("vorticity none\n");
 		
+		if(score.haveFeature)
+			{
+			std::printf("feature %s\n",score.featureIsTrough?"trough":"ridge");
+			std::printf("featureOffsetKm %.1f\n",score.featureOffset*0.001);
+			if(score.haveAxis)
+				std::printf("axisAngleError %.1f\n",score.axisAngleError);
+			}
+		else
+			std::printf("feature none\n");
+		
 		if(printFields)
 			{
 			std::printf("fields %d %d\n",w,h);

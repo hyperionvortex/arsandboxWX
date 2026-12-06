@@ -127,6 +127,20 @@ int main(void)
 	
 	/* Friction turns the wind toward lower values by arctan(r/f) and slows it: */
 	dyn.latitude=45.0;
+	/* Coriolis changes the wind's direction, not its speed: switched off, the wind blows straight toward lower heights at the speed it had: */
+	{
+	Dynamics off=dyn;
+	off.latitude=45.0;
+	off.coriolis=false;
+	Wind straight=calcWind(0.0,slope,preset,off);
+	checkClose(straight.speed(),geostrophic,1.0e-6,"Coriolis off leaves the wind speed as it was");
+	check(straight.v<0.0&&std::fabs(straight.u)<1.0e-9*geostrophic,"and turns the wind straight toward lower heights, here to the south");
+	off.latitude=60.0;
+	checkClose(calcWind(0.0,slope,preset,off).speed(),gravity*slope/(2.0*earthOmega*std::sin(60.0*pi/180.0)),1.0e-6,"at 60 degrees likewise");
+	off.latitude=5.0;
+	checkClose(calcWind(0.0,slope,preset,off).speed(),gravity*slope/off.minRate,1.0e-6,"near the Equator the speed is held at the low-latitude bound");
+	}
+	
 	/* Friction is felt only near the ground. The same slope at an upper level is unchanged by the friction switch: */
 	dyn.friction=true;
 	dyn.frictionAngle=30.0;
@@ -167,7 +181,11 @@ int main(void)
 	dyn.latitude=0.0;
 	dyn.friction=false;
 	Wind equator=calcWind(fields.gradX(80,60),fields.gradY(80,60),preset,dyn);
-	checkClose(equator.speed(),noCor.speed(),1.0e-6,"latitude 0 behaves like Coriolis off");
+	Dynamics equatorOff=dyn;
+	equatorOff.coriolis=false;
+	Wind equatorNoCor=calcWind(fields.gradX(80,60),fields.gradY(80,60),preset,equatorOff);
+	checkClose(equator.speed(),equatorNoCor.speed(),1.0e-6,"at the Equator, Coriolis on or off gives the same speed");
+	check(std::fabs(equator.u-equatorNoCor.u)<1.0e-9&&std::fabs(equator.v-equatorNoCor.v)<1.0e-9,"and the same direction: the switch does nothing there");
 	}
 	
 	/* The same slope read as surface pressure: 1 cm is 4 hPa: */
@@ -310,23 +328,16 @@ int main(void)
 	checkClose(f*grad.speed()-grad.speed()*grad.speed()/radius,f*geo.speed(),0.02,"it satisfies f V - V^2/R = f Vg");
 	calcFields(makeGrid("high:0,0,12,30"),preset,cellSize,tight1,tight2,fields);
 	factor=gradientWindFactor(fields.curvature(px,py),preset,dyn);
-	check(factor>1.9&&factor<=2.0,"around a high too strong for any balance, the factor is close to its limit of 2");
+	check(factor==0.0&&!gradientBalanceExists(fields.curvature(px,py),preset,dyn),"around a high too sharp for any balance, no wind is given");
 	{
-	/* The factor rises steadily toward 2 as anticyclonic curvature tightens, with no jump: */
-	double limitTerm=-dyn.f()*dyn.f()/(4.0*preset.forceFactor()); // Curvature term at which exact gradient balance ends
-	double previous=1.0;
-	bool steady=true;
-	double largestStep=0.0;
-	for(int i=1;i<=400;++i)
-		{
-		double value=gradientWindFactor(limitTerm*double(i)*0.01,preset,dyn);
-		steady=steady&&value>=previous&&value<=2.0;
-		largestStep=std::fmax(largestStep,value-previous);
-		previous=value;
-		}
-	check(steady,"the factor never decreases and never passes 2 as a high tightens");
-	check(largestStep<0.02,"and it has no jump anywhere along the way");
-	checkClose(gradientWindFactor(limitTerm*0.5,preset,dyn),2.0/(1.0+std::sqrt(0.5)),0.02,"at half the limiting curvature it is within 2% of the exact gradient wind");
+	/* Up to the limit the factor is the exact gradient wind, rising to 2: */
+	double limitTerm=-dyn.f()*dyn.f()/(4.0*preset.forceFactor()); // Curvature term at which gradient balance ends
+	checkClose(gradientWindFactor(limitTerm*0.5,preset,dyn),2.0/(1.0+std::sqrt(0.5)),1.0e-9,"at half the limiting curvature the factor is the exact gradient wind");
+	checkClose(gradientWindFactor(limitTerm*0.999999,preset,dyn),2.0,0.01,"at the limit the wind is twice geostrophic");
+	check(gradientBalanceExists(limitTerm*0.99,preset,dyn)&&!gradientBalanceExists(limitTerm*1.01,preset,dyn),"balance ends where 4cT/f^2 passes -1");
+	Dynamics geostrophic=dyn;
+	geostrophic.gradient=false;
+	check(gradientBalanceExists(limitTerm*5.0,preset,geostrophic),"geostrophic balance exists however sharp the high");
 	}
 	
 	/* Straight flow is not changed, and without Coriolis there is nothing to adjust: */

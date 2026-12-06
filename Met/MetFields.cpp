@@ -42,6 +42,20 @@ float Grid::sample(double x,double y) const
 
 double Dynamics::r(bool frictionApplies) const
 	{
+	if(!coriolis)
+		{
+		/*******************************************************************
+		With Coriolis off nothing turns the wind, so it blows straight toward
+		lower values. Coriolis changes the wind's direction, not its speed,
+		so the speed is kept at what it is with Coriolis on at this latitude:
+		the coefficient that does that is the Coriolis parameter itself. (In
+		reality the air would keep accelerating; the sandbox shows the
+		direction, not that.)
+		*******************************************************************/
+		double fLatitude=std::fabs(2.0*earthOmega*std::sin(latitude*pi/180.0));
+		return fLatitude>minRate?fLatitude:minRate;
+		}
+	
 	double fAbs=std::fabs(f());
 	double result=0.0;
 	if(friction&&frictionApplies)
@@ -236,6 +250,17 @@ Wind calcWind(double gradX,double gradY,const Preset& preset,const Dynamics& dyn
 	return result;
 	}
 
+bool gradientBalanceExists(double curvature,const Preset& preset,const Dynamics& dynamics)
+	{
+	/* Around a high, gradient balance needs 4 c T/f^2 >= -1: a high cannot be curved more tightly than that for its pressure gradient. Geostrophic balance always exists: */
+	if(!dynamics.gradient)
+		return true;
+	double f=dynamics.f();
+	if(f==0.0)
+		return true;
+	return 4.0*preset.forceFactor()*curvature/(f*f)>=-1.0;
+	}
+
 double gradientWindFactor(double curvature,const Preset& preset,const Dynamics& dynamics)
 	{
 	/*********************************************************************
@@ -243,15 +268,11 @@ double gradientWindFactor(double curvature,const Preset& preset,const Dynamics& 
 	positive: K V^2 + |f| V = |f| Vg. With Vg = c |grad F|/|f| and the
 	curvature term T = K |grad F|, the solution that tends to Vg for
 	straight flow is V/Vg = 2/(1 + sqrt(1 + x)), with x = 4 c T/f^2.
-	Around a low x is positive and the ratio is below 1. Around a high x
-	is negative and the ratio is above 1, but only down to x = -1, where
-	it is 2: tighter anticyclonic curvature has no gradient balance at
-	all. Sand ridges are routinely tighter than that, and holding the
-	ratio at 2 there makes the wind speed jump at the edge of the zone,
-	which shows as lines of spurious convergence. So negative x is
-	squeezed through tanh instead: it follows the exact formula for
-	gentle curvature (within 2% of it down to x = -0.5) and approaches
-	the limit, and with it a ratio of 2, smoothly.
+	Around a low x is positive and the wind is subgeostrophic. Around a
+	high x is negative and the wind is supergeostrophic, up to twice
+	geostrophic at x = -1. Past that there is no balanced wind at all:
+	the factor is 0 there, and the display marks the area instead of
+	drawing a wind.
 	*********************************************************************/
 	
 	if(!dynamics.gradient)
@@ -259,11 +280,10 @@ double gradientWindFactor(double curvature,const Preset& preset,const Dynamics& 
 	double f=dynamics.f();
 	if(f==0.0)
 		return 1.0; // Without Coriolis there is no geostrophic wind to adjust
-	double x=4.0*preset.forceFactor()*curvature/(f*f);
-	if(x<0.0)
-		x=-std::tanh(-x);
-	double argument=1.0+x;
-	return 2.0/(1.0+std::sqrt(argument>0.0?argument:0.0));
+	double argument=1.0+4.0*preset.forceFactor()*curvature/(f*f);
+	if(argument<0.0)
+		return 0.0;
+	return 2.0/(1.0+std::sqrt(argument));
 	}
 
 Wind calcWind(double gradX,double gradY,double curvature,const Preset& preset,const Dynamics& dynamics)
@@ -316,6 +336,23 @@ void calcDivergence(const Fields& fields,const Preset& preset,const Dynamics& dy
 			int ym=y>0?y-1:y,yp=y<h-1?y+1:y;
 			divergence(x,y)=float((double(u(xp,y))-double(u(xm,y)))/(double(xp-xm>0?xp-xm:1)*fields.cellSize)+(double(v(x,yp))-double(v(x,ym)))/(double(yp-ym>0?yp-ym:1)*fields.cellSize));
 			}
+	
+	/* Where there is no balanced wind there is no divergence to show, and next to such an area the wind's rise toward its limit makes the differences meaningless: */
+	if(dynamics.gradient)
+		{
+		const int margin=3;
+		Grid mask(w,h,0.0f);
+		for(int y=0;y<h;++y)
+			for(int x=0;x<w;++x)
+				if(!gradientBalanceExists(fields.curvature2(x,y),preset,dynamics))
+					for(int dy=-margin;dy<=margin;++dy)
+						for(int dx=-margin;dx<=margin;++dx)
+							if(x+dx>=0&&x+dx<w&&y+dy>=0&&y+dy<h)
+								mask(x+dx,y+dy)=1.0f;
+		for(size_t i=0;i<mask.values.size();++i)
+			if(mask.values[i]!=0.0f)
+				divergence.values[i]=0.0f;
+		}
 	}
 
 double calcVorticity(double laplacian,const Preset& preset,const Dynamics& dynamics)

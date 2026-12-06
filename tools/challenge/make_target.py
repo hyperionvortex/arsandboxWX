@@ -63,8 +63,9 @@ MIN_RATE = 2.0 * EARTH_OMEGA * math.sin(math.radians(15.0))
 
 # The sandbox's defaults for each preset (etc/SARndbox.cfg, section Met):
 PRESETS = {
-    "upper": dict(title="500 hPa height", units="m", ref=5520.0, scale=48.0, interval=60.0, fill=(5040.0, 6000.0), force=GRAVITY, friction=0.0),
-    "surface": dict(title="Sea-level pressure", units="hPa", ref=1000.0, scale=3.2, interval=4.0, fill=(968.0, 1032.0), force=100.0 / AIR_DENSITY, friction=30.0),
+    "upper": dict(title="300 hPa height", units="m", ref=9120.0, scale=48.0, interval=60.0, fill=(8640.0, 9600.0), force=GRAVITY, friction=0.0, level=300),
+    "upper500": dict(title="500 hPa height", units="m", ref=5520.0, scale=48.0, interval=60.0, fill=(5040.0, 6000.0), force=GRAVITY, friction=0.0, level=500),
+    "surface": dict(title="Sea-level pressure", units="hPa", ref=1000.0, scale=3.2, interval=4.0, fill=(968.0, 1032.0), force=100.0 / AIR_DENSITY, friction=30.0, level=0),
 }
 
 GFS_BUCKET = "https://noaa-gfs-bdp-pds.s3.amazonaws.com"
@@ -239,7 +240,8 @@ def read_gfs(file_name, preset):
         raise TargetError("Reading GFS files needs the xarray and cfgrib packages (python3-xarray, python3-cfgrib).")
     if not os.path.exists(file_name):
         raise TargetError("GFS file %s does not exist." % file_name)
-    if preset == "upper":
+    upper = PRESETS[preset]["level"] > 0
+    if upper:
         keys = {"typeOfLevel": "isobaricInhPa", "shortName": "gh"}
         names = ("gh", "HGT", "z500", "hgt")
     else:
@@ -255,8 +257,10 @@ def read_gfs(file_name, preset):
     variable = next((data[n] for n in names if n in data), None)
     if variable is None:
         raise TargetError("%s has no %s field (looked for %s)." % (file_name, PRESETS[preset]["title"], ", ".join(names)))
-    if preset == "upper" and "isobaricInhPa" in variable.dims:
-        variable = variable.sel(isobaricInhPa=500)
+    if upper and "isobaricInhPa" in variable.dims:
+        variable = variable.sel(isobaricInhPa=PRESETS[preset]["level"])
+    elif upper and "isobaricInhPa" in variable.coords and float(variable.coords["isobaricInhPa"]) != PRESETS[preset]["level"]:
+        raise TargetError("%s holds the %g hPa level, and this target is for %d hPa. Use --preset %s, or a file with the right level." % (file_name, float(variable.coords["isobaricInhPa"]), PRESETS[preset]["level"], "upper500" if float(variable.coords["isobaricInhPa"]) == 500.0 else "upper"))
     variable = variable.squeeze()
     lat_name = next(n for n in ("latitude", "lat") if n in variable.coords)
     lon_name = next(n for n in ("longitude", "lon") if n in variable.coords)
@@ -281,7 +285,7 @@ def download_gfs(time_text, preset, out_name):
     if when.hour % 6 != 0:
         raise TargetError("GFS analyses exist for 00, 06, 12, and 18 UTC only.")
     url = "%s/gfs.%s/%02d/atmos/gfs.t%02dz.pgrb2.0p25.anl" % (GFS_BUCKET, when.strftime("%Y%m%d"), when.hour, when.hour)
-    wanted = ":HGT:500 mb:" if preset == "upper" else ":PRMSL:mean sea level:"
+    wanted = ":HGT:%d mb:" % PRESETS[preset]["level"] if PRESETS[preset]["level"] > 0 else ":PRMSL:mean sea level:"
     try:
         with urllib.request.urlopen(url + ".idx", timeout=60) as response:
             index = response.read().decode("ascii", "replace").splitlines()
@@ -359,6 +363,21 @@ def write_target(file_name, height, header):
 # Printable maps
 
 
+def find_extrema(field, interval, radius=20, border=8):
+    """Highs and lows that stand out from their surroundings by at least half a contour interval, as (is high, column, row)."""
+    result = []
+    rows, columns = field.shape
+    for row in range(border, rows - border):
+        for column in range(border, columns - border):
+            window = field[max(0, row - radius) : row + radius + 1, max(0, column - radius) : column + radius + 1]
+            value = field[row, column]
+            if value == window.max() and value - window.min() >= 0.5 * interval and (window == value).sum() == 1:
+                result.append((True, column, row))
+            elif value == window.min() and window.max() - value >= 0.5 * interval and (window == value).sum() == 1:
+                result.append((False, column, row))
+    return result
+
+
 def paper_scale(box_cm, page_cm, margins_cm):
     """Largest simple fraction of full size at which the box fits the page inside its margins."""
     for denominator in (1, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20):
@@ -426,6 +445,9 @@ def draw_map(file_name, kind, info, large_print=False, paper="letter"):
         widths = [line * 2.4 if abs(level - info["ref"]) < 1.0e-6 * info["interval"] else line for level in levels]
         contours = ax.contour(x, y, field, levels=levels, colors="k", linewidths=widths)
         ax.clabel(contours, fmt="%g", fontsize=font, inline=True)
+    # Mark the highs and lows, as the sandbox does
+    for high, mark_x, mark_y in find_extrema(field, info["interval"]):
+        ax.text(x[0, mark_x], y[mark_y, 0], "H" if high else "L", fontsize=font * 1.8, weight="bold", ha="center", va="center", color="k", bbox=dict(boxstyle="round,pad=0.15", facecolor="white", edgecolor="k", linewidth=line * 0.8))
     ax.set_xlim(-half_w, half_w)
     ax.set_ylim(-half_h, half_h)
     ax.set_xticks([])
@@ -549,7 +571,8 @@ def make_target(args):
     os.makedirs(os.path.dirname(os.path.abspath(args.prefix)), exist_ok=True)
     header = [
         ("name", args.name),
-        ("preset", args.preset),
+        ("preset", "surface" if args.preset == "surface" else "upper"),
+        ("level", "%d" % preset["level"]),
         ("refValue", "%g" % ref),
         ("scalePerCm", "%g" % scale),
         ("contourInterval", "%g" % interval),
@@ -563,7 +586,7 @@ def make_target(args):
     ]
     write_target(args.prefix + ".mst", height, header)
 
-    build_note = "Deepest dig %.1f cm below level sand, highest ridge %.1f cm above." % (dig, ridge)
+    build_note = "Deepest dig %.1f cm below level sand, highest ridge %.1f cm above. Each contour is %.2g cm of sand (%g %s per cm)." % (dig, ridge, interval / scale, scale, preset["units"])
     info = dict(
         name=args.name, preset=args.preset, ref=ref, interval=interval, map_width_km=args.map_width_km, box_cm=box_cm, grid_size=grid_size,
         field=smooth, vorticity=vorticity, colormap=args.colormap, overlay_colormap=args.overlay_colormap, fill_range=fill_range,
@@ -586,7 +609,7 @@ def build_parser():
     parser.add_argument("prefix", nargs="?", help="output path without extension, for example targets/cutoff; with --lesson all, each lesson's name is added to it")
     parser.add_argument("--lesson", help="a ready-made lesson pattern by name, 'all' for every one, or 'list' to see them")
     parser.add_argument("--name", default="Challenge", help="title shown on the map and in the sandbox")
-    parser.add_argument("--preset", choices=("upper", "surface"), default="upper", help="500 hPa height (default) or sea-level pressure")
+    parser.add_argument("--preset", choices=("upper", "upper500", "surface"), default="upper", help="upper level: 300 hPa height (default); upper500: 500 hPa height; surface: sea-level pressure")
     parser.add_argument("--feature", action="append", help="idealized feature; may be repeated")
     parser.add_argument("--gradient", help="idealized background slope as EAST,NORTH in field units per 1000 km")
     parser.add_argument("--gfs", help="GFS analysis file (GRIB2, or NetCDF ending in .nc)")

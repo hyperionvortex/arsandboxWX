@@ -87,7 +87,7 @@ void main()
 	/* Color fill, tied to fixed physical values: */
 	if(fillParams.z>0.0)
 		{
-		float t=clamp(((fillSource>0.5?field.w:field.x)-fillParams.x)*fillParams.y,0.0,1.0);
+		float t=clamp(((fillSource>0.5?max(field.w,0.0):field.x)-fillParams.x)*fillParams.y,0.0,1.0);
 		vec3 fill=mix(texture2D(fillMapSampler,vec2(t,0.25)).rgb,texture2D(fillMapSampler,vec2(t,0.75)).rgb,fillParams.w);
 		color=mix(color,fill,fillParams.z);
 		}
@@ -112,6 +112,13 @@ void main()
 			color=mix(color,vec3(0.25),overlayParams.z);
 		}
 	
+	/* Where gradient wind has no balance (a high curved too tightly), hatch the sand instead of showing a wind: */
+	if(field.w<-1.0)
+		{
+		float stripe=step(0.5,fract((gl_FragCoord.x-gl_FragCoord.y)/14.0));
+		color=mix(color,vec3(0.35),0.2+0.35*stripe);
+		}
+	
 	/* Contour lines; the contour at the base-plane value is drawn thicker: */
 	if(contourParams.y>0.0)
 		{
@@ -129,8 +136,9 @@ void main()
 		vec2 across=vec2(dFdx(level),dFdy(level));
 		float along=abs(across.x)>abs(across.y)?gl_FragCoord.y:gl_FragCoord.x;
 		float dash=step(0.45,fract(along/targetParams.z));
-		color=mix(color,vec3(1.0),lineCoverage(level,targetParams.y+1.5)*dash*targetParams.x);
-		color=mix(color,vec3(0.0),lineCoverage(level,targetParams.y)*dash*targetParams.x);
+		float targetHalfWidth=abs(level)<0.5?targetParams.y*2.0:targetParams.y; // The line at the level-sand value is thicker, as on the printed map
+		color=mix(color,vec3(1.0),lineCoverage(level,targetHalfWidth+1.5)*dash*targetParams.x);
+		color=mix(color,vec3(0.0),lineCoverage(level,targetHalfWidth)*dash*targetParams.x);
 		}
 	
 	/* Color maps are stored as sRGB values; convert if the frame buffer expects linear ones, so colors match the printed maps: */

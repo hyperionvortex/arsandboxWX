@@ -28,6 +28,7 @@ Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
+#include <vector>
 
 namespace Met {
 
@@ -81,7 +82,7 @@ void loadTarget(const char* fileName,Target& target)
 	target.boxSizeCm[0]=target.boxSizeCm[1]=0.0;
 	int gridSize[2]={0,0};
 	bool havePreset=false,haveRef=false,haveScale=false,haveInterval=false;
-	double ref=0.0,scale=0.0,interval=0.0;
+	double ref=0.0,scale=0.0,interval=0.0,level=0.0;
 	
 	/* Read the header: */
 	bool haveData=false;
@@ -110,6 +111,11 @@ void loadTarget(const char* fileName,Target& target)
 			else
 				fail(fileName,"preset must be upper or surface, not "+value);
 			havePreset=true;
+			}
+		else if(key=="level")
+			{
+			if(!parseNumbers(value,1,&level)||level<=0.0)
+				fail(fileName,"level must be a positive number");
 			}
 		else if(key=="refValue")
 			{
@@ -165,6 +171,10 @@ void loadTarget(const char* fileName,Target& target)
 		fail(fileName,"has no preset line");
 	if(gridSize[0]==0)
 		fail(fileName,"has no gridSize line");
+	if(target.preset.kind==Preset::UpperAir)
+		target.preset=level==500.0?Preset::upperAir():Preset::upperAir300();
+	if(level>0.0&&target.preset.kind==Preset::UpperAir)
+		target.preset.level=level;
 	if(haveRef)
 		target.preset.refValue=ref;
 	if(haveScale)
@@ -250,6 +260,96 @@ struct Comparison // Accumulates the statistics of two fields over the same cell
 
 }
 
+namespace {
+
+struct Feature // The main trough or ridge of a field, from the part of its anomaly that stands out most
+	{
+	bool found;
+	double x,y; // Center in cells
+	double angle; // Direction of the long axis in radians, 0 to pi
+	double elongation; // Ratio of the long to the short extent
+	};
+
+Feature findFeature(const std::vector<double>& anomaly,int w,int h,bool trough)
+	{
+	/* Keep what stands out beyond 30% of the strongest anomaly of the wanted sign, and weight it by how far it stands out: */
+	double extreme=0.0;
+	for(size_t i=0;i<anomaly.size();++i)
+		{
+		double a=trough?-anomaly[i]:anomaly[i];
+		if(extreme<a)
+			extreme=a;
+		}
+	Feature result;
+	result.found=false;
+	result.x=result.y=result.angle=0.0;
+	result.elongation=1.0;
+	if(extreme<=0.0)
+		return result;
+	double sum=0.0,sx=0.0,sy=0.0;
+	for(int y=0;y<h;++y)
+		for(int x=0;x<w;++x)
+			{
+			double weight=(trough?-anomaly[size_t(y)*size_t(w)+size_t(x)]:anomaly[size_t(y)*size_t(w)+size_t(x)])-0.3*extreme;
+			if(weight>0.0)
+				{
+				sum+=weight;
+				sx+=weight*double(x);
+				sy+=weight*double(y);
+				}
+			}
+	if(sum<=0.0)
+		return result;
+	result.found=true;
+	result.x=sx/sum;
+	result.y=sy/sum;
+	
+	/* The long axis is the direction of greatest spread: */
+	double sxx=0.0,sxy=0.0,syy=0.0;
+	for(int y=0;y<h;++y)
+		for(int x=0;x<w;++x)
+			{
+			double weight=(trough?-anomaly[size_t(y)*size_t(w)+size_t(x)]:anomaly[size_t(y)*size_t(w)+size_t(x)])-0.3*extreme;
+			if(weight>0.0)
+				{
+				double dx=double(x)-result.x,dy=double(y)-result.y;
+				sxx+=weight*dx*dx;
+				sxy+=weight*dx*dy;
+				syy+=weight*dy*dy;
+				}
+			}
+	double mean=0.5*(sxx+syy),difference=std::sqrt(0.25*(sxx-syy)*(sxx-syy)+sxy*sxy);
+	result.angle=0.5*std::atan2(2.0*sxy,sxx-syy);
+	if(result.angle<0.0)
+		result.angle+=pi;
+	result.elongation=mean-difference>0.0?std::sqrt((mean+difference)/(mean-difference)):1.0e6;
+	return result;
+	}
+
+void removeTilt(std::vector<double>& values,int w,int h)
+	{
+	/* Least-squares plane over a regular grid: the x and y terms separate */
+	double n=double(values.size());
+	double mx=0.5*double(w-1),my=0.5*double(h-1);
+	double sum=0.0,sxv=0.0,syv=0.0,sxx=0.0,syy=0.0;
+	for(int y=0;y<h;++y)
+		for(int x=0;x<w;++x)
+			{
+			double v=values[size_t(y)*size_t(w)+size_t(x)];
+			sum+=v;
+			sxv+=(double(x)-mx)*v;
+			syv+=(double(y)-my)*v;
+			sxx+=(double(x)-mx)*(double(x)-mx);
+			syy+=(double(y)-my)*(double(y)-my);
+			}
+	double a=sxx>0.0?sxv/sxx:0.0,b=syy>0.0?syv/syy:0.0,mean=sum/n;
+	for(int y=0;y<h;++y)
+		for(int x=0;x<w;++x)
+			values[size_t(y)*size_t(w)+size_t(x)]-=mean+a*(double(x)-mx)+b*(double(y)-my);
+	}
+
+}
+
 Score calcScore(const Fields& student,const Fields& target,const Preset& preset,const Dynamics& dynamics,int border)
 	{
 	int w=student.value.width,h=student.value.height;
@@ -264,13 +364,31 @@ Score calcScore(const Fields& student,const Fields& target,const Preset& preset,
 	double vortFactor=calcVorticity(1.0,preset,dynamics)*1.0e5;
 	
 	Comparison height,vorticity;
+	int iw=w-2*border,ih=h-2*border;
+	std::vector<double> studentShape(size_t(iw)*size_t(ih)),targetShape(size_t(iw)*size_t(ih));
 	for(int y=border;y<h-border;++y)
 		for(int x=border;x<w-border;++x)
 			{
 			/* Take values relative to the base plane, so the sums keep their precision: */
 			height.add(double(student.value(x,y))-preset.refValue,double(target.value(x,y))-preset.refValue);
 			vorticity.add(double(student.laplacian(x,y))*vortFactor,double(target.laplacian(x,y))*vortFactor);
+			studentShape[size_t(y-border)*size_t(iw)+size_t(x-border)]=double(student.value(x,y))-preset.refValue;
+			targetShape[size_t(y-border)*size_t(iw)+size_t(x-border)]=double(target.value(x,y))-preset.refValue;
 			}
+	
+	/* The pattern match and the feature comparison use what is left after each field's overall tilt is taken out. A map's background slope is easy to build and would otherwise dominate the match, hiding whether the trough or ridge itself is right: */
+	removeTilt(studentShape,iw,ih);
+	removeTilt(targetShape,iw,ih);
+	Comparison shape;
+	double targetLow=0.0,targetHigh=0.0;
+	for(size_t i=0;i<targetShape.size();++i)
+		{
+		shape.add(studentShape[i],targetShape[i]);
+		if(targetLow>targetShape[i])
+			targetLow=targetShape[i];
+		if(targetHigh<targetShape[i])
+			targetHigh=targetShape[i];
+		}
 	
 	Score result;
 	result.numCells=int(height.n);
@@ -280,12 +398,35 @@ Score calcScore(const Fields& student,const Fields& target,const Preset& preset,
 	/* A flat field has no pattern to correlate; two flat fields match, a flat and a shaped one do not: */
 	double flat=1.0e-6*preset.contourInterval;
 	flat*=flat;
-	if(height.varA()<flat&&height.varB()<flat)
+	if(shape.varA()<flat&&shape.varB()<flat)
 		result.heightCorrelation=1.0;
-	else if(height.varA()<flat||height.varB()<flat)
+	else if(shape.varA()<flat||shape.varB()<flat)
 		result.heightCorrelation=0.0;
 	else
-		result.heightCorrelation=height.correlation();
+		result.heightCorrelation=shape.correlation();
+	
+	/* The target's main feature is a trough if its strongest anomaly is a low one; compare it with the sand's feature of the same kind: */
+	result.featureIsTrough=-targetLow>=targetHigh;
+	result.haveFeature=result.haveAxis=false;
+	result.featureOffset=result.axisAngleError=0.0;
+	if(shape.varB()>=flat)
+		{
+		Feature targetFeature=findFeature(targetShape,iw,ih,result.featureIsTrough);
+		Feature studentFeature=findFeature(studentShape,iw,ih,result.featureIsTrough);
+		if(targetFeature.found&&studentFeature.found&&shape.varA()>=flat)
+			{
+			result.haveFeature=true;
+			result.featureOffset=std::sqrt((studentFeature.x-targetFeature.x)*(studentFeature.x-targetFeature.x)+(studentFeature.y-targetFeature.y)*(studentFeature.y-targetFeature.y))*student.cellSize;
+			
+			/* A round low or high has no axis to speak of: */
+			if(targetFeature.elongation>=1.3)
+				{
+				result.haveAxis=true;
+				double difference=std::fabs(studentFeature.angle-targetFeature.angle)*180.0/pi;
+				result.axisAngleError=difference>90.0?180.0-difference:difference;
+				}
+			}
+		}
 	
 	const double flatVorticity=1.0e-12; // (1e-5/s)^2
 	result.haveVorticity=vortFactor!=0.0&&(vorticity.varA()>=flatVorticity||vorticity.varB()>=flatVorticity);
