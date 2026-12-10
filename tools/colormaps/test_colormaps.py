@@ -37,10 +37,10 @@ check(not cvd.check(*ramp((255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 0, 0)))[0
 check(not cvd.check(*ramp((120, 120, 120), (128, 128, 128), (136, 136, 136)))[0], "a nearly flat gray map is rejected")
 check(cvd.check(*ramp((0, 0, 160), (245, 245, 245), (170, 0, 0)), diverging=True)[0], "a blue-white-red map passes")
 
-# The catalogue and the shipped files:
-entries = make_colormaps.read_catalogue()
+# The catalog and the shipped files:
+entries = make_colormaps.read_catalog()
 names = [entry["name"] for entry in entries]
-check(len(names) == len(set(names)), "catalogue names are unique")
+check(len(names) == len(set(names)), "catalog names are unique")
 for layer in ("fill", "overlay", "topo", "land"):
     count = sum(1 for entry in entries if entry["layer"] == layer)
     check(1 <= count <= 8, "the %s layer has between one and eight maps (it has %d)" % (layer, count))
@@ -73,7 +73,7 @@ for directory in ("Colormaps", "TopoColormaps"):
     full = os.path.join(make_colormaps.ROOT, "etc", "Met", directory)
     for file_name in sorted(os.listdir(full)) if os.path.isdir(full) else []:
         if file_name.endswith(".cpt"):
-            check(file_name[:-4] in names, "%s/%s is in the catalogue" % (directory, file_name))
+            check(file_name[:-4] in names, "%s/%s is in the catalog" % (directory, file_name))
 
 print("%d failed" % failed)
 sys.exit(1 if failed else 0)

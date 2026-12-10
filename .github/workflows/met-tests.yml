@@ -17,3 +17,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y python3-numpy python3-matplotlib
           python3 tools/challenge/test_make_target.py
+      - name: Macro pad layout
+        run: python3 tools/macropad/test_layout.py
+      - name: Scripts parse, and the installer's dry run completes
+        run: |
+          for script in install.sh scripts/*.sh tools/dev/*.sh; do bash -n "$script"; done
+          ./install.sh --dry-run --yes --skip-driver-check

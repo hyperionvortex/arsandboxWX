@@ -400,7 +400,7 @@ GFS data are in the public domain).
 ## Colormaps
 
 The sandbox reads plain `value R G B` files and has no Python
-dependency. The shipped set is listed in `tools/colormaps/catalogue.txt`:
+dependency. The shipped set is listed in `tools/colormaps/catalog.txt`:
 
 | Layer | Maps | Where |
 | --- | --- | --- |
@@ -414,7 +414,7 @@ dependency. The shipped set is listed in `tools/colormaps/catalogue.txt`:
 Stock SARndbox colors the sand in topography mode only when started
 with `-uhm`; without it the sand is white with contour lines.
 
-To change the set, edit the catalogue and run, with a Python that has
+To change the set, edit the catalog and run, with a Python that has
 matplotlib, cmocean, and cmasher:
 
     python3 tools/colormaps/make_colormaps.py
@@ -435,7 +435,7 @@ waterlily, viola, holly) fails. Of the maps the build spec names, cmocean's curl
 both its ends are near black (a difference of 6 for a protan viewer).
 `land-terrain` also fails: for a deutan viewer its valley green and its
 mid-level tan differ by only 4. It is shipped because it was asked for,
-marked `ship-unchecked` in the catalogue, and is never a default.
+marked `ship-unchecked` in the catalog, and is never a default.
 
 turbo and RdBu, which the build spec also names, are left out: both
 carry Apache-style licenses, and balance covers the blue-to-red role.
@@ -451,7 +451,7 @@ carry Apache-style licenses, and balance covers the blue-to-red role.
 | `tools/keypad/setup_keymap.py` | Sets up any keypad or macro pad that Linux sees as a keyboard: press a key on the pad, then press the key you want for each of the sandbox's 30 functions, or skip it. Writes `~/.config/met-sandbox/keymap.txt`, which the keypad daemon then uses in place of the shipped map. Not for picture-key pads that only talk to their maker's software |
 | `tools/macropad/met_pad.py` | Daemon for a macro pad with 15 picture keys and 3 plain buttons. Shows a meteorology page or a topography page of pictures, following the sandbox's mode; each picture follows its setting. Keys and pictures are set in `tools/macropad/layout.txt`. The part that talks to the pad is not written yet; `--preview <file.png>` draws the pad as it would look, and `--press <key>` sends a key's command |
 | `tools/macropad/make_icons.py` | Development machine only. Draws the pad's 41 pictures into `etc/Met/PadIcons` |
-| `tools/colormaps/make_colormaps.py` | Development machine only. Exports the maps listed in `tools/colormaps/catalogue.txt` from matplotlib, cmocean, and cmasher into `etc/Met/Colormaps` and `etc/Met/TopoColormaps`, after the color-vision check |
+| `tools/colormaps/make_colormaps.py` | Development machine only. Exports the maps listed in `tools/colormaps/catalog.txt` from matplotlib, cmocean, and cmasher into `etc/Met/Colormaps` and `etc/Met/TopoColormaps`, after the color-vision check |
 | `tools/colormaps/cvd.py` | The color-vision check on its own, for any `value R G B` colormap file. Standard library only |
 | `bin/MakeSyntheticFrames` | Writes an analytic sand surface as `.depth`/`.color` files that an unmodified SARndbox plays back with `-f` |
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exports the Met Sandbox colormaps listed in catalogue.txt.
+"""Exports the Met Sandbox colormaps listed in catalog.txt.
 
 Run on a development machine, from the repository root, with a Python
 that has matplotlib, cmocean, and cmasher:
@@ -39,7 +39,7 @@ LAND_LOW = -8.0
 LAND_HIGH = 12.0
 
 
-def read_catalogue(file_name=os.path.join(HERE, "catalogue.txt")):
+def read_catalog(file_name=os.path.join(HERE, "catalog.txt")):
     entries = []
     with open(file_name) as f:
         for number, line in enumerate(f, 1):
@@ -48,7 +48,7 @@ def read_catalogue(file_name=os.path.join(HERE, "catalogue.txt")):
                 continue
             fields = [field.strip() for field in line.split("|")]
             if len(fields) != 5 or fields[1] not in ("fill", "overlay", "topo", "land") or fields[4] not in ("ship", "ship-unchecked", "hold"):
-                raise ValueError("catalogue.txt line %d is malformed" % number)
+                raise ValueError("catalog.txt line %d is malformed" % number)
             entries.append(dict(zip(("name", "layer", "source", "license", "status"), fields)))
     return entries
 
@@ -98,7 +98,7 @@ def main(argv):
     include_held = "--include-held" in argv
     check_only = "--check-only" in argv
     failed = False
-    for entry in read_catalogue():
+    for entry in read_catalog():
         if entry["status"] == "hold" and not include_held:
             print("%s: held (%s), not exported" % (entry["name"], entry["license"]))
             continue
