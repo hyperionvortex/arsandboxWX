@@ -42,5 +42,30 @@ check(met_keypad.commands_for(keymap, "KEY_TEST", 1) == "rain on", "a hold key s
 check(met_keypad.commands_for(keymap, "KEY_TEST", 2) == "rain on", "and keeps sending on while held, to outlast the sandbox's time limit")
 check(met_keypad.commands_for(keymap, "KEY_TEST", 0) == "rain off", "and off when released")
 keymap.keys = held
+
+# The setup tool: assigning keys, refusing a key twice, and writing a map the daemon can read
+import tempfile
+
+import setup_keymap
+
+commands = [f[1] for f in setup_keymap.FUNCTIONS]
+check(len(set(commands)) == len(commands), "the setup tool offers %d functions, each with its own command" % len(commands))
+pad = setup_keymap.KeyAssignments(0x1234, 0xABCD, "Test pad")
+check(pad.assign(0, "KEY_A") is None, "a free key is taken")
+check(pad.assign(2, "KEY_A") == 0 and 2 not in pad.keys, "a key that already has a function is refused")
+check(pad.assign(0, "KEY_A") is None, "pressing a function's own key again is fine")
+pad.assign(2, "KEY_B")
+pad.assign(commands.index("rain"), "KEY_C")
+pad.assign(5, "KEY_D")
+pad.clear(5)
+with tempfile.TemporaryDirectory() as directory:
+    path = os.path.join(directory, "sub", "keymap.txt")
+    pad.write(path)
+    made = met_keypad.KeyMap(path)
+check(made.devices == [(0x1234, 0xABCD)], "the written map names the pad by its USB ID")
+check(sorted(made.keys) == ["KEY_A", "KEY_B", "KEY_C"], "skipped and cleared functions are left out")
+check(made.keys["KEY_A"]["command"] == "coriolis toggle" and made.keys["KEY_B"]["repeat"], "commands and the repeat option survive")
+check(met_keypad.commands_for(made, "KEY_C", 1) == "rain on" and met_keypad.commands_for(made, "KEY_C", 0) == "rain off", "a rain key made by the tool holds")
+
 print("%d failed" % failed)
 sys.exit(1 if failed else 0)

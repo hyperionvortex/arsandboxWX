@@ -98,7 +98,9 @@ def commands_for(keymap, key_name, value):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     here = os.path.dirname(os.path.abspath(__file__))
-    parser.add_argument("--keymap", default=os.path.join(here, "keymap.txt"))
+    # A key map made with setup_keymap.py takes the place of the shipped one
+    own = os.path.join(os.path.expanduser("~"), ".config", "met-sandbox", "keymap.txt")
+    parser.add_argument("--keymap", default=own if os.path.exists(own) else os.path.join(here, "keymap.txt"))
     parser.add_argument("--pipe", default=os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "met-sandbox", "control"))
     parser.add_argument("--list-devices", action="store_true", help="list input devices with their USB IDs and exit")
     parser.add_argument("--show-keys", action="store_true", help="print the name of each key pressed instead of sending commands")
