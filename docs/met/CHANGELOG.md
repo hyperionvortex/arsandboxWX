@@ -116,3 +116,9 @@ Changes relative to Augmented Reality Sandbox 5.1 (upstream commit
 - `tools/keypad/setup_keymap.py`: sets up any keypad or macro pad that
   sends key presses, by asking for the key for each function in turn.
   The keypad daemon uses the map it writes in place of the shipped one.
+- `install.sh`: installs the packages, builds Vrui, the Kinect package,
+  and the sandbox inside the repository folder for one account, and
+  makes the three system settings the Kinect and keypads need. With
+  `README.md` (front page), `INSTALL.md` (walk-through), `VERSIONS`,
+  `scripts/verify.sh` (pass or fail for each requirement), and
+  `scripts/start-at-login.sh` (optional).

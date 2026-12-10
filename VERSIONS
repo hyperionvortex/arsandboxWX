@@ -1,0 +1,19 @@
+Met Sandbox: what this fork is built on and tested with
+
+Upstream sources (github.com/vrui-vr), used unmodified except ARSandbox:
+  Vrui VR toolkit           14.1   commit c24c99776581e9d4c5eec86a448c5fc0f00ce23e
+  Kinect 3D video package    5.1   commit fe8d8e0d635c288abb2b2529c6df3cf35f76ef54
+  Augmented Reality Sandbox  5.1   commit ee021ca709fed7504fe4e93a2df49ab55b33b194 (this fork's starting point)
+
+install.sh downloads the first two at exactly these commits.
+
+Tested on:
+  Linux Mint 22.3 (Cinnamon, X11), kernel 7.0, g++ 13
+  NVIDIA GeForce RTX 3060, NVIDIA driver 580.196.07 (proprietary)
+  Kinect for Xbox 360, model 1414
+  Projector at 1600 x 1200
+
+Not tested yet:
+  Linux Mint 22.3 MATE and Xfce (the recommended desktops)
+  NVIDIA GeForce GTX 980
+  AMD and Intel graphics, Kinect v2, other distributions

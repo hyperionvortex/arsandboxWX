@@ -17,8 +17,10 @@ with a Kinect, sand, a projector, or on the target computer. See
 
 ## Building
 
-The fork builds the same way as the original, against the same Vrui and
-Kinect packages (see `Installation.md`):
+`./install.sh` in the repository root installs the packages, builds Vrui,
+the Kinect package, and the sandbox, and is described step by step in
+`INSTALL.md`. The fork itself builds the same way as the original,
+against the same Vrui and Kinect packages:
 
     make VRUI_MAKEDIR=<Vrui build system location>
 
@@ -31,8 +33,8 @@ Versions the fork starts from:
 | ARSandbox | 5.1 | `ee021ca709fed7504fe4e93a2df49ab55b33b194` |
 
 Built and run on Linux Mint 22.3 (Cinnamon), kernel 7.0.0-44, g++ 13,
-NVIDIA driver 580.178.04. The system packages needed are listed in the
-project's `APT-INSTALLS.md`.
+NVIDIA driver 580.196.07. The system packages needed are listed at the
+top of `install.sh`.
 
 ## Running
 

@@ -10,3 +10,9 @@ Make.sh
 
 # Per-installation calibration
 etc/ProjectorMatrix.dat
+
+# Built by the installer
+deps/
+Met/tests/TestMetFields
+Met/tests/TestChallenge
+Met/tests/ScoreTarget

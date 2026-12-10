@@ -20,7 +20,7 @@ that account, then log out and back in:
 
 Then fetch the camera's factory calibration once per camera:
 
-    <Vrui prefix>/bin/KinectUtil getCalib 0
+    deps/prefix/bin/KinectUtil getCalib 0
 
 ## 1. Box layout
 
