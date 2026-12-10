@@ -80,7 +80,7 @@ toggle.
 | `latitude <degrees>\|up\|down` | Signed latitude, -90 to 90, in 5 degree steps straight through the equator. Stepping switches Coriolis on |
 | `friction <switch>` | Friction on or off. It acts only at the surface: aloft the switch changes nothing, and the legend says so |
 | `balance geostrophic\|gradient\|toggle` | The wind balance. Gradient wind adds the centrifugal force of curved flow: slower than geostrophic around lows, faster around highs |
-| `preset upper\|lower\|surface\|toggle` | What the sand represents: the upper level (300 hPa height), the lower level (850 hPa height), or the surface (sea-level pressure). `toggle` goes between the upper level and the surface |
+| `preset upper\|lower\|surface\|toggle\|next` | What the sand represents: the upper level (300 hPa height), the lower level (850 hPa height), or the surface (sea-level pressure). `toggle` goes between the upper level and the surface; `next` steps through all three, top down |
 | `windSymbols barbs\|arrows\|toggle` | Draw the wind as barbs, or as arrows centered on each point whose length grows with the wind |
 | `temperature off\|gradient\|front\|next` | A fixed temperature field, drawn as dashed, labeled isotherms: colder to the north, either evenly or across a front |
 | `advection <switch>` | Shade temperature advection, in degrees C per day, for the wind as plotted; red is warming. It uses the overlay |
@@ -440,6 +440,8 @@ carry Apache-style licenses, and balance covers the blue-to-red role.
 | `tools/panel/met_panel.py` | Control panel (Python, GTK 3). A separate program; closing or killing it never stops the sandbox |
 | `tools/challenge/make_target.py` | Development machine only. Makes a challenge target file and its printable maps |
 | `Met/tests/ScoreTarget` | Scores a target against another target or a synthetic surface, with no sandbox running |
+| `tools/macropad/met_pad.py` | Daemon for a macro pad with 15 picture keys and 3 plain buttons. Shows a meteorology page or a topography page of pictures, following the sandbox's mode; each picture follows its setting. Keys and pictures are set in `tools/macropad/layout.txt`. The part that talks to the pad is not written yet; `--preview <file.png>` draws the pad as it would look, and `--press <key>` sends a key's command |
+| `tools/macropad/make_icons.py` | Development machine only. Draws the pad's 41 pictures into `etc/Met/PadIcons` |
 | `tools/colormaps/make_colormaps.py` | Development machine only. Exports the maps listed in `tools/colormaps/catalogue.txt` from matplotlib, cmocean, and cmasher into `etc/Met/Colormaps` and `etc/Met/TopoColormaps`, after the color-vision check |
 | `tools/colormaps/cvd.py` | The color-vision check on its own, for any `value R G B` colormap file. Standard library only |
 | `bin/MakeSyntheticFrames` | Writes an analytic sand surface as `.depth`/`.color` files that an unmodified SARndbox plays back with `-f` |

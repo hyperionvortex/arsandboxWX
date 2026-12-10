@@ -1642,6 +1642,8 @@ bool MetMode::command(const std::vector<std::string>& tokens)
 		int newPreset=state.preset;
 		if(tokens.size()==1||is(tokens[1],"toggle"))
 			newPreset=state.preset==0?1:0; // Between the upper level and the surface; the lower level is chosen by name
+		else if(is(tokens[1],"next"))
+			newPreset=state.preset==0?2:(state.preset==2?1:0); // Top down: upper level, lower level, surface
 		else if(is(tokens[1],"upper")||is(tokens[1],"300")||is(tokens[1],"500"))
 			newPreset=0;
 		else if(is(tokens[1],"surface"))

@@ -99,3 +99,8 @@ Changes relative to Augmented Reality Sandbox 5.1 (upstream commit
 - Unit tests for the CPU physics, challenge scoring, the key map, the
   colormaps, and the target prep script, run by GitHub Actions.
 - Makefile: default `VRUI_MAKEDIR` corrected from Vrui-14.0 to Vrui-14.1.
+- Macro pad support, without the pad's own software: a layout file, 41
+  pictures drawn by script, and a daemon that shows a meteorology page
+  or a topography page and keeps each picture in step with its setting.
+  The part that talks to the pad itself is not written yet.
+- `preset next` steps through upper level, lower level, surface.

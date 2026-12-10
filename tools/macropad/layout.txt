@@ -1,0 +1,59 @@
+# Met Sandbox macro pad layout.
+#
+# For a pad with 15 picture keys (3 rows of 5) and 3 plain buttons.
+# The pad shows one page of pictures at a time: the "met" page while the
+# sandbox is in meteorology mode, the "hydro" page in topography mode.
+# The plain buttons work on every page.
+#
+# One key per line:
+#   page | key | command | icon
+#
+# page:    met, hydro, or all
+# key:     1 to 15 for the picture keys, counted left to right and top to
+#          bottom; b1, b2, b3 for the plain buttons, left to right
+# command: the control pipe command sent on a press (see docs/met/README.md)
+# icon:    a picture in etc/Met/PadIcons, without the .png. A name in
+#          braces is replaced by that line of the sandbox's status file,
+#          so the picture follows the sandbox: coriolis-{coriolis} shows
+#          coriolis-on.png or coriolis-off.png. Besides the status file's
+#          own names there are:
+#            {level}       300, 500, 850, or surface
+#            {hemisphere}  north or south
+#            {labelState}  off, small, or large
+#
+# A key with no line stays dark and does nothing.
+
+# Row 1: what drives the wind
+met | 1  | coriolis toggle     | coriolis-{coriolis}
+met | 2  | hemisphere          | hemisphere-{hemisphere}
+met | 3  | latitude up         | latitude-up
+met | 4  | latitude down       | latitude-down
+met | 5  | friction toggle     | friction-{friction}
+
+# Row 2: what is drawn
+met | 6  | preset next         | level-{level}
+met | 7  | balance toggle      | balance-{balance}
+met | 8  | windSymbols toggle  | wind-{windSymbols}
+met | 9  | shading toggle      | shading-{shading}
+met | 10 | colors next         | colors
+
+# Row 3: layers
+met | 11 | vorticity toggle    | vorticity-{vorticity}
+met | 12 | convergence toggle  | convergence-{convergence}
+met | 13 | markers toggle      | markers-{markers}
+met | 14 | labels next         | labels-{labelState}
+met | 15 | pause               | freeze-{paused}
+
+# Topography and water
+hydro | 1  | rain toggle       | rain-{rain}
+hydro | 2  | drain toggle      | drain-{drain}
+hydro | 3  | waterColor next   | liquid-{waterColor}
+hydro | 4  | colors next       | colors
+hydro | 6  | seaLevel up       | sealevel-up
+hydro | 7  | seaLevel down     | sealevel-down
+hydro | 15 | pause             | freeze-{paused}
+
+# Plain buttons
+all | b1 | mode met   |
+all | b2 | mode topo  |
+all | b3 | reset      |
