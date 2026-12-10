@@ -122,3 +122,9 @@ Changes relative to Augmented Reality Sandbox 5.1 (upstream commit
   `README.md` (front page), `INSTALL.md` (walk-through), `VERSIONS`,
   `scripts/verify.sh` (pass or fail for each requirement), and
   `scripts/start-at-login.sh` (optional).
+- Three additions for lessons: a vorticity advection overlay
+  (`vorticityAdvection`), a point readout of height, wind and vorticity
+  (`probe`), and a 1-to-5 rating in place of the score's numbers
+  (`challenge style simple`). The rating's limits are a first guess.
+- A 300 hPa GFS example target, and the colormap catalog file renamed
+  `catalog.txt`.

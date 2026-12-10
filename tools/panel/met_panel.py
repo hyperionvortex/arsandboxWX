@@ -30,6 +30,7 @@ LAYERS = [
     ("markers", "markers", "H and L markers", "h"),
     ("vorticity", "vorticity", "Vorticity", "v"),
     ("convergence", "convergence", "Convergence", "n"),
+    ("vorticityAdvection", "vorticityAdvection", "Vorticity advection", "u"),
     ("legend", "legend", "Legend", "g"),
     ("frameTime", "frameTime", "Frame time readout", "t"),
 ]
@@ -49,6 +50,7 @@ SHORTCUTS = {
     "w": ("shading toggle", "Shade height / wind speed"),
     "i": ("metContourInterval next", "Next contour interval"),
     "z": ("pause", "Freeze / release sand reading"),
+    "q": ("probe toggle", "Point readout on / off"),
     "0": ("reset", "Reset to the profile's defaults"),
     "s": ("challenge score", "Challenge: score the sand"),
     "d": ("challenge reveal toggle", "Challenge: show or hide the target's contours"),
@@ -142,6 +144,20 @@ class Panel(Gtk.Window):
         button.connect("clicked", lambda b: self.send("convergenceColors next"))
         box.pack_start(button, False, False, 0)
 
+        # Point readout
+        box = self.group(right, "Point readout")
+        self.probe = Gtk.CheckButton(label="Show the height, wind and vorticity at one point   [Q]")
+        self.probe.connect("toggled", self.on_switch, "probe")
+        box.pack_start(self.probe, False, False, 0)
+        row = Gtk.Box(spacing=6)
+        box.pack_start(row, False, False, 0)
+        for label, direction in (("West", "left"), ("East", "right"), ("North", "up"), ("South", "down")):
+            button = Gtk.Button(label=label)
+            button.connect("clicked", lambda b, d=direction: self.send("probe " + d))
+            row.pack_start(button, True, True, 0)
+        self.probe_readout = Gtk.Label(xalign=0)
+        box.pack_start(self.probe_readout, False, False, 0)
+
         # Smoothing
         box = self.group(right, "Smoothing (km)")
         self.sigma1 = self.spin_row(box, "Contours and wind", 0, 1000, 25, None)
@@ -181,6 +197,9 @@ class Panel(Gtk.Window):
         self.target_contours.connect("toggled", self.on_switch, "challenge reveal")
         box.pack_start(self.target_contours, False, False, 0)
         self.difference = self.radio_row(box, (("off", "No difference map"), ("height", "Height"), ("vorticity", "Vorticity   [X]")), lambda v: "challenge difference " + v)
+        self.simple_score = Gtk.CheckButton(label="Simple score: a rating from 1 to 5")
+        self.simple_score.connect("toggled", lambda c: None if self.updating else self.send("challenge style " + ("simple" if c.get_active() else "full")))
+        box.pack_start(self.simple_score, False, False, 0)
         self.score = Gtk.Label(xalign=0)
         self.score.set_line_wrap(True)
         box.pack_start(self.score, False, False, 0)
@@ -455,9 +474,18 @@ class Panel(Gtk.Window):
             self.defaults.set_text("\n".join(line for line in (status.get("defaultsMessage", ""), saved) if line))
             self.target.set_text("Target: %s" % status.get("target", "none"))
             self.target_contours.set_active(on("targetContours"))
+            self.simple_score.set_active(status.get("scoreStyle") == "simple")
+            self.probe.set_active(on("probe"))
+            if on("probe") and "probeValue" in status:
+                wind = status.get("probeWind", "").split()
+                self.probe_readout.set_text("%s %s,  %s,  vorticity %s x1e-5/s" % (status["probeValue"], status.get("units", ""), "wind from %s at %s kt" % (wind[0].zfill(3), wind[1]) if len(wind) == 2 else "no balanced wind", status.get("probeVorticity", "?")))
+            else:
+                self.probe_readout.set_text("")
             if status.get("difference") in self.difference:
                 self.difference[status["difference"]].set_active(True)
             lines = [status.get("challengeMessage", "")]
+            if "scoreRating" in status and status.get("scoreStyle") == "simple":
+                lines.append("Rating: %s of 5" % status["scoreRating"])
             if "scoreHeightRmse" in status:
                 cm = float(status.get("scoreCmPerUnit", "0") or 0)
                 bias = float(status["scoreHeightBias"]) * cm

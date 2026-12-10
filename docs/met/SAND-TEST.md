@@ -30,6 +30,9 @@ high before step 1.
 | 14 | Change **Vertical scale** while the target is still loaded, then **Clear** | The notice "Scale not changed: the challenge target sets it" | ☐ |
 | 15 | **M** for topography mode | A notice "Topography mode" over the elevation colors | ☐ |
 | 16 | **Rain for 10 s**, change **Liquid**, **K**, move **Sea level**, **Z** twice | A notice for each, readable over water and over the land colors. "Rain OFF" appears by itself when the rain stops | ☐ |
+| 17 | Upper level, build a trough, press **U** | Vorticity advection: orange downstream of the trough, blue upstream. Is the shading too strong or too weak (range is `vorticityAdvectionMax`, now 10)? | ☐ |
+| 18 | Press **Q**, then move the marker with West / East / North / South in the panel | The readout beside the marker can be read on the sand, and its wind agrees with the nearest barb | ☐ |
+| 19 | In a challenge, tick **Simple score**, then **S** | "Match: N of 5" on the far wall. Note the rating a careful build gets, and whether it feels fair: ____ | ☐ |
 
 ## Notes
 

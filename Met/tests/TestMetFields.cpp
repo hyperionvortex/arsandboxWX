@@ -429,6 +429,21 @@ int main(void)
 	dyn.friction=true;
 	calcTemperatureAdvection(fields,preset,dyn,temperature,withFriction);
 	check(withFriction(96,60)==advection(96,60),"the friction switch has no effect at 850 hPa");
+	
+	/* Vorticity advection: the trough's cyclonic vorticity is carried downstream, so it is arriving east of the axis and leaving to the west: */
+	dyn.friction=false;
+	Grid vorticityAdvection;
+	calcVorticityAdvection(fields,preset,dyn,vorticityAdvection);
+	check(vorticityAdvection(100,68)>0.0,"cyclonic vorticity is arriving downstream of a trough");
+	check(vorticityAdvection(60,68)<0.0,"and leaving upstream of it");
+	std::printf("        strongest vorticity advection near the trough: %.1f x1e-9/s^2\n",double(vorticityAdvection(100,68))*1.0e9);
+	calcFields(makeGrid("tilt:0,-0.08"),preset,cellSize,sigma1,sigma2,fields);
+	calcVorticityAdvection(fields,preset,dyn,vorticityAdvection);
+	check(std::fabs(vorticityAdvection(80,60))<1.0e-12,"straight flow has no vorticity to advect");
+	dyn.coriolis=false;
+	calcFields(makeGrid("tilt:0,-0.08;gauss:0,12,-4,10"),preset,cellSize,sigma1,sigma2,fields);
+	calcVorticityAdvection(fields,preset,dyn,vorticityAdvection);
+	check(vorticityAdvection(100,68)==0.0f,"with Coriolis off there is no vorticity advection");
 	}
 	
 	/* Wind barbs: */

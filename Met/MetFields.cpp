@@ -297,12 +297,26 @@ Wind calcWind(double gradX,double gradY,double curvature,const Preset& preset,co
 
 void calcTemperatureAdvection(const Fields& fields,const Preset& preset,const Dynamics& dynamics,const Grid& temperature,Grid& advection)
 	{
+	calcAdvection(fields,preset,dynamics,temperature,advection);
+	}
+
+void calcVorticityAdvection(const Fields& fields,const Preset& preset,const Dynamics& dynamics,Grid& advection)
+	{
+	/* Relative vorticity on the grid, from the more strongly smoothed field: */
+	Grid vorticity(fields.laplacian.width,fields.laplacian.height);
+	for(size_t i=0;i<vorticity.values.size();++i)
+		vorticity.values[i]=float(calcVorticity(fields.laplacian.values[i],preset,dynamics));
+	calcAdvection(fields,preset,dynamics,vorticity,advection);
+	}
+
+void calcAdvection(const Fields& fields,const Preset& preset,const Dynamics& dynamics,const Grid& temperature,Grid& advection)
+	{
 	int w=fields.gradX.width,h=fields.gradX.height;
 	advection.resize(w,h);
 	for(int y=0;y<h;++y)
 		for(int x=0;x<w;++x)
 			{
-			/* The temperature gradient by centered differences, one-sided at the edges: */
+			/* The quantity's gradient by centered differences, one-sided at the edges: */
 			int xm=x>0?x-1:x,xp=x<w-1?x+1:x;
 			int ym=y>0?y-1:y,yp=y<h-1?y+1:y;
 			double tx=(double(temperature(xp,y))-double(temperature(xm,y)))/(double(xp-xm>0?xp-xm:1)*fields.cellSize);

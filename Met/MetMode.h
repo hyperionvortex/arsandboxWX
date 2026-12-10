@@ -73,6 +73,10 @@ class MetMode:public GLObject
 		double barbSpacing; // Distance between wind barbs in km of map distance
 		int temperature; // The fixed temperature field drawn as dashed isotherms: 0 none, 1 an even north-south gradient, 2 a front
 		bool advection; // The overlay shades temperature advection
+		bool vorticityAdvection; // The overlay shades vorticity advection
+		bool probe; // The point readout is shown
+		double probeX,probeY; // Its position as a fraction of the box, from the west and south walls
+		bool simpleScore; // Challenge: the score is shown as a rating from 1 to 5 instead of the numbers
 		bool arrows; // Wind is drawn as arrows, centered on each point and as long as the wind is strong, in place of barbs
 		bool labelsLarge; // Contour labels use the large size
 		bool shadeSpeed; // The color fill shows wind speed instead of the field itself
@@ -168,10 +172,10 @@ class MetMode:public GLObject
 	std::string colormapDir;
 	std::vector<std::string> colormapNames;
 	ColorMap fillMaps[2]; // The current fill color map and the one being faded in
-	ColorMap overlayMaps[4]; // Diverging color maps for the overlay: vorticity, convergence, sand-minus-target difference, temperature advection
+	ColorMap overlayMaps[5]; // Diverging color maps for the overlay: vorticity, convergence, sand-minus-target difference, temperature advection, vorticity advection
 	static int overlayMapRow(int kind) // Returns which of the overlay color maps an overlay kind uses
 		{
-		return kind==2?1:(kind==3||kind==4?2:(kind==5?3:0));
+		return kind==2?1:(kind==3||kind==4?2:(kind==5?3:(kind==6?4:0)));
 		}
 	unsigned int fillMapVersion;
 	double lastColormapChange; // Application time of the last color map change, to limit how fast they can follow each other
@@ -186,13 +190,15 @@ class MetMode:public GLObject
 	Score score; // The last score
 	std::string challengeMessage; // Result of the last challenge command, for the control panel
 	double differenceIntervals; // Height difference, in contour intervals, at the ends of the difference map's color map
-	int overlayKind; // What the overlay currently shows: 0 nothing, 1 vorticity, 2 convergence, 3 height difference, 4 vorticity difference
+	int overlayKind; // What the overlay currently shows: 0 nothing, 1 vorticity, 2 convergence, 3 height difference, 4 vorticity difference, 5 temperature advection, 6 vorticity advection
 	
 	/* Display settings that are not part of the state: */
 	Grid temperatureGrid; // The fixed temperature field in degrees C on the field grid
 	double temperatureGradient; // Its north-south gradient in degrees C per 1000 km
 	double frontContrast,frontWidth; // Temperature drop across the front in degrees C, and the front's half-width in km
 	double isothermInterval; // Degrees C between dashed isotherms
+	double vorticityAdvectionMax; // Vorticity advection, in 1e-9/s^2, at the ends of the overlay color map
+	double lastProbeStatus; // Application time at which the point readout last went to the status file
 	double advectionMax; // Temperature advection, in degrees C per day, at the ends of the overlay color map
 	double speedFillMax; // Wind speed in kt at the top of the fill color map when wind speed is shaded
 	double overlayMax; // Vorticity or convergence, in 1e-5/s, at the ends of the overlay color map
@@ -262,7 +268,9 @@ class MetMode:public GLObject
 		}
 	void buildTemperature(void); // Fills the temperature grid for the current pattern
 	void drawTemperatureLabels(void) const; // Labels the dashed isotherms along the west wall
-	void drawNorthArrow(void) const; // Draws an N and an arrow toward the far wall in the far right corner
+	void drawNorthArrow(void) const;
+	bool readProbe(float position[3],double& value,Wind& wind,bool& balanced,double& vorticity) const; // Reads the fields at the point readout's position; false if there is nothing to read yet
+	void drawProbe(void) const; // Draws an N and an arrow toward the far wall in the far right corner
 	void writeStatus(void);
 	void drawBarb(const BarbInstance& barb,bool feathersLeft) const;
 	void drawArrow(const BarbInstance& barb,float fullLength) const; // Draws a wind arrow centered on the barb's position

@@ -86,6 +86,8 @@ toggle.
 | `windSymbols barbs\|arrows\|toggle` | Draw the wind as barbs, or as arrows centered on each point whose length grows with the wind |
 | `temperature off\|gradient\|front\|next` | A fixed temperature field, drawn as dashed, labeled isotherms: colder to the north, either evenly or across a front |
 | `advection <switch>` | Shade temperature advection, in degrees C per day, for the wind as plotted; red is warming. It uses the overlay |
+| `vorticityAdvection <switch>` | Shade vorticity advection, in 1e-9 per second squared, for the wind as plotted: orange where cyclonic vorticity is arriving, blue where it is leaving, in either hemisphere. The box sits at one latitude, so there is no planetary vorticity to advect. It uses the overlay |
+| `probe on\|off\|toggle`, `probe <x> <y>`, `probe left\|right\|up\|down` | The point readout: a marker on the sand with the height or pressure, the wind (direction it blows from, to 10 degrees, and speed to 5 kt), and the vorticity (cyclonic positive, 1e-5/s) at that point. `<x> <y>` place it by percent of the box from the west and south walls; the four directions move it a step. The panel shows the same numbers |
 | `advectionExercise` | Sets up the exercise in one step: 850 hPa, the temperature gradient, advection shaded, color fill off |
 | `shading height\|speed\|toggle` | What the color fill shows: the field itself, or wind speed from 0 to `speedFillMax` kt |
 | `colors next\|<name>` | The colormap key for both modes: steps the fill colormaps in meteorology mode and the elevation colormaps (`topoColormaps` in `SARndbox.cfg`) in topography mode |
@@ -115,6 +117,7 @@ toggle.
 | `synth <field>` | Replace the synthetic sand surface (with `-synth` only) |
 | `statusFile <file>` | File the sandbox rewrites whenever a setting changes |
 | `challenge load <name or path>` | Load a target. A bare name is looked up as `<name>.mst` in `etc/Met/Targets`. The surface dips to dark and comes back with the target's preset, vertical mapping, value range, and colormap |
+| `challenge style simple\|full\|toggle` | How the score is worded on the sand: the numbers, or a rating from 1 to 5 with a few words, for younger groups. The rating needs the sand within 1, 1.5, 2.5, or 4 cm of the target and a shape match of at least 0.9, 0.8, 0.6, or 0.3 for 5, 4, 3, or 2. These limits are a first guess: nobody has yet measured what a careful build reaches on real sand |
 | `challenge start` | Begin a round: hide the target's contours, the difference map, and the score |
 | `challenge hint <switch>`, `challenge reveal <switch>` | The target's contours, dashed with a light casing, over the sand's own solid ones. Both names switch the same layer |
 | `challenge score`, `challenge score off` | Score the sand as it is now and project the result along the north wall; hide it again |

@@ -96,6 +96,8 @@ struct Score
 	double vorticityCorrelation; // Pattern correlation of the two vorticity fields
 	};
 
+int simpleRating(const Score& score,double cmPerUnit); // A rating from 1 to 5 for younger groups, from how far off the sand is in cm and how well its shape matches. The limits are a first guess, not yet checked against what careful builders reach on real sand
+const char* ratingWords(int rating); // A few encouraging words for a rating
 Score calcScore(const Fields& student,const Fields& target,const Preset& preset,const Dynamics& dynamics,int border); // Compares two sets of fields derived with the same preset and smoothing, leaving out a band of the given width in cells along the box walls
 
 }

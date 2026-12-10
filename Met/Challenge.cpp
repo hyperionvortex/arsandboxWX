@@ -439,4 +439,22 @@ Score calcScore(const Fields& student,const Fields& target,const Preset& preset,
 	return result;
 	}
 
+int simpleRating(const Score& score,double cmPerUnit)
+	{
+	/* Both must hold for a rating: the sand within so many cm of the target, and the shape matching this well: */
+	static const double maxOffCm[4]={1.0,1.5,2.5,4.0};
+	static const double minShape[4]={0.9,0.8,0.6,0.3};
+	double offCm=score.heightRmse*cmPerUnit;
+	for(int i=0;i<4;++i)
+		if(offCm<=maxOffCm[i]&&score.heightCorrelation>=minShape[i])
+			return 5-i;
+	return 1;
+	}
+
+const char* ratingWords(int rating)
+	{
+	static const char* words[5]={"Keep shaping","Right idea","Getting there","Very close","Spot on"};
+	return words[rating<1?0:(rating>5?4:rating-1)];
+	}
+
 }

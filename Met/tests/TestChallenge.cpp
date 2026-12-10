@@ -270,6 +270,22 @@ int main(void)
 	check(threw,"grids of different sizes are refused");
 	}
 	
+	/* The rating for younger groups: */
+	{
+	Score s=Score();
+	s.heightRmse=30.0; // In m; at 48 m per cm this is 0.6 cm
+	s.heightCorrelation=0.95;
+	check(simpleRating(s,1.0/48.0)==5,"within 1 cm with a matching shape rates 5 of 5");
+	s.heightCorrelation=0.7;
+	check(simpleRating(s,1.0/48.0)==3,"the same sand with a looser shape rates 3");
+	s.heightRmse=150.0; // 3.1 cm
+	s.heightCorrelation=0.95;
+	check(simpleRating(s,1.0/48.0)==2,"the right shape 3 cm off rates 2");
+	s.heightCorrelation=-0.5;
+	check(simpleRating(s,1.0/48.0)==1,"highs and lows swapped rates 1");
+	check(std::string(ratingWords(5))=="Spot on"&&std::string(ratingWords(0))=="Keep shaping","every rating has its words");
+	}
+	
 	std::printf("%d checks, %d failed\n",numChecked,numFailed);
 	return numFailed==0?0:1;
 	}

@@ -250,6 +250,8 @@ int MetMode::wantedOverlayKind(void) const
 		return state.difference==1?3:4;
 	if(state.advection&&state.temperature!=0)
 		return 5;
+	if(state.vorticityAdvection)
+		return 6;
 	return state.vorticity?1:(state.convergence?2:0);
 	}
 
@@ -395,6 +397,19 @@ bool MetMode::challengeCommand(const std::vector<std::string>& tokens)
 		}
 	else if(is(sub,"hint")||is(sub,"reveal"))
 		return setSwitch(state.targetContours,rest);
+	else if(is(sub,"style")&&tokens.size()==3)
+		{
+		/* How the score is worded: the numbers, or a rating from 1 to 5 for younger groups: */
+		if(is(tokens[2],"simple"))
+			state.simpleScore=true;
+		else if(is(tokens[2],"full"))
+			state.simpleScore=false;
+		else if(is(tokens[2],"toggle"))
+			state.simpleScore=!state.simpleScore;
+		else
+			return false;
+		challengeMessage=state.simpleScore?"Score shown as a rating from 1 to 5":"Score shown in full";
+		}
 	else if(is(sub,"difference")&&tokens.size()==3)
 		{
 		if(is(tokens[2],"off"))
@@ -698,7 +713,7 @@ void MetMode::drawLegend(bool linearOutput) const
 		else if(bar==0)
 			snprintf(text,sizeof(text),"%g",state.fillRange[state.preset][0]);
 		else
-			snprintf(text,sizeof(text),"%g",overlayKind==3?-differenceIntervals*preset.contourInterval:(overlayKind==5?-advectionMax:-overlayMax));
+			snprintf(text,sizeof(text),"%g",overlayKind==3?-differenceIntervals*preset.contourInterval:(overlayKind==5?-advectionMax:(overlayKind==6?-vorticityAdvectionMax:-overlayMax)));
 		if(draw)
 			font->drawString(GLFont::Vector(x,y,0.0f),text);
 		x+=font->calcStringSize(text)[0]+margin*0.5f;
@@ -721,6 +736,8 @@ void MetMode::drawLegend(bool linearOutput) const
 			snprintf(text,sizeof(text),"+%g %s: orange is sand too high, blue too low",differenceIntervals*preset.contourInterval,preset.units());
 		else if(overlayKind==5)
 			snprintf(text,sizeof(text),"+%g C/day temperature advection now (red: warming)",advectionMax);
+		else if(overlayKind==6)
+			snprintf(text,sizeof(text),"+%g x1e-9/s2 vorticity advection (orange: cyclonic spin arriving)",vorticityAdvectionMax);
 		else
 			snprintf(text,sizeof(text),"+%g x1e-5/s %s",overlayMax,overlayKind==4?"vorticity, sand minus target":(overlayKind==2?(preset.frictionApplies()?"convergence (rising air)":"convergence"):"geostrophic vorticity (cyclonic +)"));
 		if(draw)
@@ -895,6 +912,10 @@ std::string MetMode::describeChange(const std::vector<std::string>& tokens) cons
 		snprintf(text,sizeof(text),"Convergence shading %s",onOff[state.convergence]);
 	else if(is(c,"advection"))
 		snprintf(text,sizeof(text),"Temperature advection shading %s",onOff[state.advection]);
+	else if(is(c,"vorticityAdvection"))
+		snprintf(text,sizeof(text),"Vorticity advection shading %s",onOff[state.vorticityAdvection]);
+	else if(is(c,"probe")&&tokens.size()==2&&(is(tokens[1],"on")||is(tokens[1],"off")||is(tokens[1],"toggle")))
+		snprintf(text,sizeof(text),"Point readout %s",onOff[state.probe]);
 	else if(is(c,"temperature"))
 		snprintf(text,sizeof(text),"Temperature field: %s",state.temperature==0?"none":(state.temperature==1?"even gradient":"front"));
 	else if(is(c,"advectionExercise"))
@@ -944,6 +965,78 @@ void MetMode::drawTemperatureLabels(void) const
 		snprintf(text,sizeof(text),"%+g C",level*isothermInterval);
 		font->drawString(GLFont::Vector(x,fy,0.0f),text);
 		}
+	}
+
+bool MetMode::readProbe(float position[3],double& value,Wind& wind,bool& balanced,double& vorticity) const
+	{
+	if(!haveResult)
+		return false;
+	const Result& result=results.getLockedValue();
+	const Fields& fields=result.fields;
+	const Preset& preset=result.preset;
+	double gx=state.probeX*double(gridSize[0])-0.5;
+	double gy=state.probeY*double(gridSize[1])-0.5;
+	value=double(fields.value.sample(gx,gy));
+	double curvature=fields.curvature.sample(gx,gy);
+	balanced=gradientBalanceExists(curvature,preset,state.dynamics);
+	wind=calcWind(fields.gradX.sample(gx,gy),fields.gradY.sample(gx,gy),curvature,preset,state.dynamics);
+	/* Cyclonic positive in both hemispheres, in 1e-5/s, as the vorticity shading shows it: */
+	vorticity=(state.dynamics.latitude<0.0?-1.0:1.0)*calcVorticity(fields.laplacian.sample(gx,gy),preset,state.dynamics)*1.0e5;
+	position[0]=float((state.probeX-0.5)*boxSize[0]);
+	position[1]=float((state.probeY-0.5)*boxSize[1]);
+	position[2]=float((value-preset.refValue)/preset.scalePerCm);
+	return true;
+	}
+
+void MetMode::drawProbe(void) const
+	{
+	float p[3];
+	double value,vorticity;
+	Wind wind;
+	bool balanced;
+	if(!readProbe(p,value,wind,balanced,vorticity))
+		return;
+	const Preset& preset=state.presets[state.preset];
+	GLfloat alpha=brightness.current;
+	
+	/* A ring with a cross through it, dark under light so it shows on any color: */
+	float radius=labelHeights[1]*0.9f;
+	for(int pass=0;pass<2;++pass)
+		{
+		glLineWidth(pass==0?5.0f:2.0f);
+		glColor4f(pass==0?0.0f:1.0f,pass==0?0.0f:1.0f,pass==0?0.0f:1.0f,alpha);
+		glBegin(GL_LINE_LOOP);
+		for(int i=0;i<32;++i)
+			glVertex3f(p[0]+radius*float(cos(double(i)*pi/16.0)),p[1]+radius*float(sin(double(i)*pi/16.0)),p[2]);
+		glEnd();
+		glBegin(GL_LINES);
+		glVertex3f(p[0]-radius*1.6f,p[1],p[2]);
+		glVertex3f(p[0]+radius*1.6f,p[1],p[2]);
+		glVertex3f(p[0],p[1]-radius*1.6f,p[2]);
+		glVertex3f(p[0],p[1]+radius*1.6f,p[2]);
+		glEnd();
+		}
+	
+	/* The readout beside it, on whichever side has room: */
+	char lines[3][64];
+	snprintf(lines[0],sizeof(lines[0]),"%.0f %s",value,preset.units());
+	if(balanced)
+		{
+		double from=atan2(-wind.u,-wind.v)*180.0/pi;
+		snprintf(lines[1],sizeof(lines[1]),"from %03d at %d kt",int(floor((from<0.0?from+360.0:from)/10.0+0.5))*10%360,int(floor(wind.speed()*msToKnots/5.0+0.5))*5);
+		}
+	else
+		snprintf(lines[1],sizeof(lines[1]),"no balanced wind");
+	snprintf(lines[2],sizeof(lines[2]),"vorticity %+.1f",vorticity);
+	float th=labelHeights[1];
+	bool toLeft=state.probeX>0.7;
+	font->setTextHeight(th);
+	font->setHAlignment(toLeft?GLFont::Right:GLFont::Left);
+	font->setVAlignment(GLFont::VCenter);
+	font->setBackgroundColor(GLFont::Color(0.0f,0.0f,0.0f,alpha));
+	font->setForegroundColor(GLFont::Color(1.0f,1.0f,0.6f,alpha));
+	for(int i=0;i<3;++i)
+		font->drawString(GLFont::Vector(p[0]+(toLeft?-1.0f:1.0f)*radius*2.2f,p[1]+th*1.25f*float(1-i),p[2]),lines[i]);
 	}
 
 void MetMode::drawNorthArrow(void) const
@@ -1014,7 +1107,13 @@ void MetMode::drawChallengeStrip(void) const
 	x+=font->calcStringSize(text)[0]+margin*3.0f;
 	
 	const Preset& preset=state.presets[state.preset];
-	if(state.showScore&&haveScore)
+	if(state.showScore&&haveScore&&state.simpleScore)
+		{
+		int rating=simpleRating(score,1.0/preset.scalePerCm);
+		snprintf(text,sizeof(text),"Match: %d of 5.  %s!",rating,ratingWords(rating));
+		font->drawString(GLFont::Vector(x,y,0.0f),text);
+		}
+	else if(state.showScore&&haveScore)
 		{
 		/* Heights are given in cm of sand, which is what a builder can act on: */
 		double cmPerUnit=1.0/preset.scalePerCm;
@@ -1067,6 +1166,10 @@ void MetMode::readDefaults(std::istream& file)
 			state.preset=word=="surface"?1:(word=="850"?2:0);
 		else if(key=="coriolis")
 			state.dynamics.coriolis=on;
+		else if(key=="vorticityAdvection")
+			state.vorticityAdvection=on;
+		else if(key=="scoreStyle")
+			state.simpleScore=word=="simple";
 		else if(key=="latitude")
 			state.dynamics.latitude=clampValue(number,-90.0,90.0);
 		else if(key=="friction")
@@ -1169,6 +1272,8 @@ void MetMode::writeDefaults(std::ostream& file) const
 	file<<"frameTime "<<(state.showFrameTime?"on":"off")<<std::endl;
 	file<<"vorticity "<<(state.vorticity?"on":"off")<<std::endl;
 	file<<"convergence "<<(state.convergence?"on":"off")<<std::endl;
+	file<<"vorticityAdvection "<<(state.vorticityAdvection?"on":"off")<<std::endl;
+	file<<"scoreStyle "<<(state.simpleScore?"simple":"full")<<std::endl;
 	file<<"shading "<<(state.shadeSpeed?"speed":"height")<<std::endl;
 	file<<"windSymbols "<<(state.arrows?"arrows":"barbs")<<std::endl;
 	file<<"colormap "<<colormapNames[size_t(state.colormap)]<<std::endl;
@@ -1212,6 +1317,23 @@ void MetMode::writeStatus(void)
 	status<<"preset "<<(state.preset==0?"upper":(state.preset==1?"surface":"850"))<<std::endl;
 	status<<"temperature "<<(state.temperature==0?"off":(state.temperature==1?"gradient":"front"))<<std::endl;
 	status<<"advection "<<(state.advection?"on":"off")<<std::endl;
+	status<<"vorticityAdvection "<<(state.vorticityAdvection?"on":"off")<<std::endl;
+	status<<"probe "<<(state.probe?"on":"off")<<std::endl;
+	if(state.probe)
+		{
+		float position[3];
+		double value,vorticity;
+		Wind wind;
+		bool balanced;
+		if(readProbe(position,value,wind,balanced,vorticity))
+			{
+			double from=atan2(-wind.u,-wind.v)*180.0/pi;
+			status<<"probeValue "<<floor(value+0.5)<<std::endl;
+			if(balanced)
+				status<<"probeWind "<<int(floor((from<0.0?from+360.0:from)/10.0+0.5))*10%360<<' '<<int(floor(wind.speed()*msToKnots/5.0+0.5))*5<<std::endl;
+			status<<"probeVorticity "<<floor(vorticity*10.0+0.5)*0.1<<std::endl;
+			}
+		}
 	status<<"units "<<preset.units()<<std::endl;
 	status<<"refValue "<<preset.refValue<<std::endl;
 	status<<"scalePerCm "<<preset.scalePerCm<<std::endl;
@@ -1251,6 +1373,7 @@ void MetMode::writeStatus(void)
 	status<<"targetContours "<<(state.targetContours?"on":"off")<<std::endl;
 	status<<"difference "<<(state.difference==0?"off":(state.difference==1?"height":"vorticity"))<<std::endl;
 	status<<"showScore "<<(state.showScore?"on":"off")<<std::endl;
+	status<<"scoreStyle "<<(state.simpleScore?"simple":"full")<<std::endl;
 	status<<"challengeMessage "<<challengeMessage<<std::endl;
 	if(haveTarget&&haveScore)
 		{
@@ -1258,6 +1381,7 @@ void MetMode::writeStatus(void)
 		status<<"scoreHeightRmse "<<score.heightRmse<<std::endl;
 		status<<"scoreHeightCorrelation "<<score.heightCorrelation<<std::endl;
 		status<<"scoreCmPerUnit "<<1.0/state.presets[state.preset].scalePerCm<<std::endl;
+		status<<"scoreRating "<<simpleRating(score,1.0/state.presets[state.preset].scalePerCm)<<std::endl;
 		if(score.haveFeature)
 			{
 			status<<"scoreFeature "<<(score.featureIsTrough?"trough":"ridge")<<std::endl;
@@ -1322,6 +1446,12 @@ MetMode::MetMode(const Misc::ConfigurationFileSection& cfg,const std::string& co
 	state.fillRange[2][1]=cfg.retrieveValue<double>("./lowerAirFillMax",1650.0);
 	state.temperature=0;
 	state.advection=false;
+	state.vorticityAdvection=false;
+	state.probe=false;
+	state.probeX=state.probeY=0.5;
+	state.simpleScore=is(cfg.retrieveValue<std::string>("./scoreStyle","full").c_str(),"simple");
+	vorticityAdvectionMax=cfg.retrieveValue<double>("./vorticityAdvectionMax",10.0);
+	lastProbeStatus=0.0;
 	temperatureGradient=cfg.retrieveValue<double>("./temperatureGradient",8.0);
 	frontContrast=cfg.retrieveValue<double>("./frontContrast",8.0);
 	frontWidth=cfg.retrieveValue<double>("./frontWidth",300.0);
@@ -1415,6 +1545,7 @@ MetMode::MetMode(const Misc::ConfigurationFileSection& cfg,const std::string& co
 	loadColorMap(convergenceName,overlayMaps[1]);
 	loadColorMap(cfg.retrieveValue<std::string>("./differenceColormap","prinsenvlag"),overlayMaps[2]);
 	loadColorMap(cfg.retrieveValue<std::string>("./advectionColormap","fusion"),overlayMaps[3]);
+	loadColorMap(cfg.retrieveValue<std::string>("./vorticityAdvectionColormap","prinsenvlag"),overlayMaps[4]);
 	
 	defaults=factoryDefaults=state;
 	
@@ -1519,8 +1650,8 @@ void MetMode::initContext(GLContextData& contextData) const
 	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
 	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);
 	glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
-	glTexImage2D(GL_TEXTURE_2D,0,GL_RGB8,256,4,0,GL_RGB,GL_FLOAT,0);
-	for(int i=0;i<4;++i)
+	glTexImage2D(GL_TEXTURE_2D,0,GL_RGB8,256,5,0,GL_RGB,GL_FLOAT,0);
+	for(int i=0;i<5;++i)
 		glTexSubImage2D(GL_TEXTURE_2D,0,0,i,256,1,GL_RGB,GL_FLOAT,&overlayMaps[i][0]);
 	dataItem->overlayMapVersion=overlayMapVersion;
 	glBindTexture(GL_TEXTURE_2D,0);
@@ -1640,6 +1771,12 @@ void MetMode::frame(void)
 	
 	if(stateVersion!=writtenStateVersion)
 		writeStatus();
+	else if(state.probe&&now-lastProbeStatus>=1.0)
+		{
+		/* The readout follows the sand, so the control panel gets a fresh one every second: */
+		writeStatus();
+		lastProbeStatus=now;
+		}
 	
 	if(fading||barbsDirty||now<bannerUntil)
 		Vrui::scheduleUpdate(now+1.0/60.0);
@@ -1777,7 +1914,7 @@ bool MetMode::command(const std::vector<std::string>& tokens)
 		/* Vorticity and convergence share one overlay, so switching one on switches the other off: */
 		ok=setSwitch(state.vorticity,tokens);
 		if(state.vorticity)
-			state.convergence=state.advection=false;
+			state.convergence=state.advection=state.vorticityAdvection=false;
 		}
 	else if(is(c,"temperature")&&tokens.size()==2)
 		{
@@ -1802,7 +1939,7 @@ bool MetMode::command(const std::vector<std::string>& tokens)
 		ok=setSwitch(state.advection,tokens);
 		if(state.advection)
 			{
-			state.vorticity=state.convergence=false;
+			state.vorticity=state.convergence=state.vorticityAdvection=false;
 			if(state.temperature==0)
 				{
 				state.temperature=1;
@@ -1810,13 +1947,47 @@ bool MetMode::command(const std::vector<std::string>& tokens)
 				}
 			}
 		}
+	else if(is(c,"vorticityAdvection"))
+		{
+		ok=setSwitch(state.vorticityAdvection,tokens);
+		if(state.vorticityAdvection)
+			state.vorticity=state.convergence=state.advection=false;
+		}
+	else if(is(c,"probe")&&tokens.size()>=2)
+		{
+		/* The point readout: on or off, moved a step at a time, or placed by percent of the box from the west and south walls: */
+		const double step=0.04;
+		if(tokens.size()==3&&atof(tokens[1].c_str())>=0.0&&atof(tokens[2].c_str())>=0.0&&isdigit(tokens[1][0])&&isdigit(tokens[2][0]))
+			{
+			state.probeX=atof(tokens[1].c_str())*0.01;
+			state.probeY=atof(tokens[2].c_str())*0.01;
+			state.probe=true;
+			}
+		else if(is(tokens[1],"left"))
+			state.probeX-=step;
+		else if(is(tokens[1],"right"))
+			state.probeX+=step;
+		else if(is(tokens[1],"up"))
+			state.probeY+=step*boxSize[0]/boxSize[1];
+		else if(is(tokens[1],"down"))
+			state.probeY-=step*boxSize[0]/boxSize[1];
+		else
+			ok=setSwitch(state.probe,tokens);
+		if(ok&&!is(tokens[1],"off")&&!is(tokens[1],"toggle"))
+			state.probe=true; // Moving it shows it
+		/* Keep it out of the masked band along the walls: */
+		double bandX=borderWidth/mapWidth,bandY=bandX*boxSize[0]/boxSize[1];
+		state.probeX=clampValue(state.probeX,bandX,1.0-bandX);
+		state.probeY=clampValue(state.probeY,bandY,1.0-bandY);
+		lastProbeStatus=0.0;
+		}
 	else if(is(c,"advectionExercise"))
 		{
 		/* Everything for the exercise at once: 850 hPa heights, the temperature gradient as dashed isotherms, advection shaded, no color fill: */
 		state.temperature=1;
 		buildTemperature();
 		state.advection=true;
-		state.vorticity=state.convergence=false;
+		state.vorticity=state.convergence=state.vorticityAdvection=false;
 		state.fill=false;
 		state.shadeSpeed=false;
 		state.contours=state.barbs=true;
@@ -1831,7 +2002,7 @@ bool MetMode::command(const std::vector<std::string>& tokens)
 		{
 		ok=setSwitch(state.convergence,tokens);
 		if(state.convergence)
-			state.vorticity=state.advection=false;
+			state.vorticity=state.advection=state.vorticityAdvection=false;
 		}
 	else if(is(c,"frameTime"))
 		ok=setSwitch(state.showFrameTime,tokens);
@@ -2241,11 +2412,16 @@ void MetMode::render(const PTransform& projectionModelview,GLContextData& contex
 		Grid advection;
 		if(overlayKind==5&&useTemperature)
 			calcTemperatureAdvection(fields,preset,state.dynamics,temperatureGrid,advection);
+		if(overlayKind==6)
+			calcVorticityAdvection(fields,preset,state.dynamics,advection);
+		float cyclonicSign=state.dynamics.latitude<0.0?-1.0f:1.0f; // So that cyclonic vorticity arriving has the same color in both hemispheres
 		for(size_t i=0;i<numTexels;++i)
 			{
 			/* Red: the field; green: what the overlay shades; blue: the target's field; alpha: wind speed in kt: */
 			texels[i*4]=GLfloat(double(fields.value.values[i])-preset.refValue);
-			if(overlayKind==5)
+			if(overlayKind==6)
+				texels[i*4+1]=cyclonicSign*advection.values[i]*1.0e9f; // 1e-9/s^2
+			else if(overlayKind==5)
 				texels[i*4+1]=useTemperature?advection.values[i]*86400.0f:0.0f; // Degrees C per day
 			else if(overlayKind==2)
 				texels[i*4+1]=-divergence.values[i];
@@ -2283,7 +2459,7 @@ void MetMode::render(const PTransform& projectionModelview,GLContextData& contex
 	dataItem->surfaceShader.uploadUniform(textureTracker.bindTexture(GL_TEXTURE_2D,dataItem->overlayMapTexture));
 	if(dataItem->overlayMapVersion!=overlayMapVersion)
 		{
-		for(int i=0;i<4;++i)
+		for(int i=0;i<5;++i)
 			glTexSubImage2D(GL_TEXTURE_2D,0,0,i,256,1,GL_RGB,GL_FLOAT,&overlayMaps[i][0]);
 		dataItem->overlayMapVersion=overlayMapVersion;
 		}
@@ -2297,13 +2473,13 @@ void MetMode::render(const PTransform& projectionModelview,GLContextData& contex
 		dataItem->surfaceShader.uploadUniform(GLfloat(range[0]-preset.refValue),GLfloat(1.0/(range[1]-range[0])),haveResult?fillOpacity.current:0.0f,colormapFade.current);
 	/* Vorticity is shaded as cyclonic or anticyclonic, so lows have the same color in both hemispheres: */
 	double cyclonic=state.dynamics.latitude<0.0?-1.0:1.0;
-	double overlayFactor=overlayKind==3||overlayKind==5?1.0:(overlayKind==2?1.0:cyclonic*calcVorticity(1.0,preset,state.dynamics))*1.0e5;
-	double overlayEnd=overlayKind==3?differenceIntervals*preset.contourInterval:(overlayKind==5?advectionMax:overlayMax);
+	double overlayFactor=overlayKind==3||overlayKind==5||overlayKind==6?1.0:(overlayKind==2?1.0:cyclonic*calcVorticity(1.0,preset,state.dynamics))*1.0e5;
+	double overlayEnd=overlayKind==3?differenceIntervals*preset.contourInterval:(overlayKind==5?advectionMax:(overlayKind==6?vorticityAdvectionMax:overlayMax));
 	dataItem->surfaceShader.uploadUniform(GLfloat(overlayFactor),GLfloat(1.0/overlayEnd),haveResult?overlayOpacity.current:0.0f,GLfloat(borderWidth/mapWidth));
 	dataItem->surfaceShader.uploadUniform(GLfloat(1.0/preset.contourInterval),haveResult?contourOpacity.current:0.0f,contourWidth*0.5f,baseContourWidth*0.5f);
 	dataItem->surfaceShader.uploadUniform(1.0f,1.0f,1.0f,brightness.current);
 	dataItem->surfaceShader.uploadUniform(glIsEnabled(GL_FRAMEBUFFER_SRGB)?1.0f:0.0f);
-	dataItem->surfaceShader.uploadUniform(haveResult&&(haveTarget||state.temperature!=0)?targetOpacity.current:0.0f,contourWidth*0.5f+0.5f,14.0f,overlayKind==2||overlayKind==5?0.0f:1.0f); // Convergence and advection are shaded only, with no zero line
+	dataItem->surfaceShader.uploadUniform(haveResult&&(haveTarget||state.temperature!=0)?targetOpacity.current:0.0f,contourWidth*0.5f+0.5f,14.0f,overlayKind==2||overlayKind==5||overlayKind==6?0.0f:1.0f); // Convergence and advection are shaded only, with no zero line
 	dataItem->surfaceShader.uploadUniform(state.shadeSpeed?1.0f:0.0f);
 	dataItem->surfaceShader.uploadUniform(GLfloat(overlayMapRow(overlayKind)));
 	
@@ -2396,6 +2572,8 @@ void MetMode::render(const PTransform& projectionModelview,GLContextData& contex
 			}
 		}
 	drawNorthArrow();
+	if(state.probe)
+		drawProbe();
 	if(state.temperature!=0)
 		drawTemperatureLabels();
 	drawBanner();

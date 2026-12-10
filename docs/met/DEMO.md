@@ -50,6 +50,8 @@ press shows a short notice on the sand saying what changed.
 | P | Upper level / Surface | Switches to sea-level pressure in hPa, contours every 4 |
 | V | Vorticity shading | Red where the air spins cyclonically, blue the other way, in either hemisphere |
 | N | Convergence shading | Green where the air converges, blue where it diverges. Blank for geostrophic wind aloft. Press A for gradient wind: converging upstream of a trough, diverging downstream. At the surface, friction adds convergence into lows |
+| U | Vorticity advection shading | At the upper level: orange downstream of a trough, where cyclonic spin is arriving and air tends to rise; blue upstream |
+| Q | Point readout | A marker with the height, wind and vorticity at one point. Move it with the West, East, North, South buttons in the panel |
 | B | Wind barbs on / off | |
 | H | H and L markers on / off | |
 | L | Contour labels: off, small, large | |
@@ -132,7 +134,9 @@ In meteorology mode, in the panel's Challenge section:
 2. **Start**, and let students build it. The printable maps are next to
    the target files in `etc/Met/Targets` (the `-contours.pdf` is the
    handout), if you can print them beforehand.
-3. **Score** (or press S). The score appears along the far wall.
+3. **Score** (or press S). The score appears along the far wall. For
+   younger groups, tick **Simple score** first: the sand then shows a
+   rating from 1 to 5 instead of the numbers.
 4. Tick **Show the target's contours** (or press D) to reveal the
    target as dashed lines, and pick Height or Vorticity for a shaded
    map of where the sand differs.
