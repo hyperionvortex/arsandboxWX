@@ -68,6 +68,7 @@ class MetMode:public GLObject
 		Dynamics dynamics;
 		bool fill,contours,barbs,markers,labels,legend,vorticity,convergence,showFrameTime;
 		int colormap; // Index of the current fill color map
+		int convergenceMap; // Index of the convergence overlay's color map among the overlay color maps
 		double sigma1,sigma2; // Smoothing widths in km of map distance
 		double barbSpacing; // Distance between wind barbs in km of map distance
 		int temperature; // The fixed temperature field drawn as dashed isotherms: 0 none, 1 an even north-south gradient, 2 a front
@@ -140,6 +141,7 @@ class MetMode:public GLObject
 		GLuint fillMapTexture;
 		unsigned int fillMapVersion;
 		GLuint overlayMapTexture;
+		unsigned int overlayMapVersion;
 		
 		/* Constructors and destructors: */
 		DataItem(void);
@@ -222,6 +224,9 @@ class MetMode:public GLObject
 	std::vector<int> barbSteps; // Previously displayed step of each barb, for hysteresis
 	std::vector<LabelInstance> labelInstances;
 	std::vector<LabelInstance> targetLabelInstances; // Labels for the challenge target's dashed contours
+	std::vector<std::string> overlayMapNames; // The diverging color maps the convergence overlay can be switched among
+	unsigned int overlayMapVersion; // Bumped whenever an overlay color map is replaced
+	bool scaleRefused; // The last scalePerCm command was refused because a challenge target is loaded
 	std::string bannerText; // Short notice of the last change, shown on the sand for a few seconds
 	double bannerUntil; // Application time at which the notice is gone
 	mutable bool haveNoBalance; // Whether the current sand has areas with no balanced gradient wind
@@ -262,7 +267,8 @@ class MetMode:public GLObject
 	void drawBarb(const BarbInstance& barb,bool feathersLeft) const;
 	void drawArrow(const BarbInstance& barb,float fullLength) const; // Draws a wind arrow centered on the barb's position
 	void drawBanner(void) const;
-	void notify(const std::string& text); // Shows a short notice on the sand
+	void beginBoxSpace(const PTransform& projectionModelview) const; // Sets OpenGL up to draw lines and text in box space
+	void endBoxSpace(void) const;
 	std::string describeChange(const std::vector<std::string>& tokens) const; // Words for the notice that follows a command; empty for none
 	void collectLabels(const Grid& value,const Preset& preset,std::vector<LabelInstance>& labels) const; // Finds where to label a field's contours
 	
@@ -283,6 +289,8 @@ class MetMode:public GLObject
 		return state.active;
 		}
 	void setActive(bool newActive);
+	void notify(const std::string& text); // Shows a short notice on the sand for a few seconds, in either mode
+	void renderBanner(const PTransform& projectionModelview) const; // Draws only that notice; for topography mode
 	bool inLesson(void) const // Returns true while a challenge target or the temperature exercise is set up; settings are not saved as defaults then
 		{
 		return haveTarget||state.temperature!=0;

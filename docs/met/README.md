@@ -90,6 +90,8 @@ toggle.
 | `frictionAngle <degrees>\|up\|down` | Cross-contour angle, 0 to 85, in 5 degree steps. Stepping switches friction on |
 | `fill`, `contours`, `barbs`, `markers`, `labels`, `legend`, `frameTime` `<switch>` | Layers |
 | `vorticity <switch>`, `convergence <switch>` | The shaded overlay. They share one overlay, so switching one on switches the other off |
+| `scalePerCm <value>\|up\|down` | How many meters (or hPa) one cm of sand stands for, on the current level. Smaller makes every wind gentler and puts fewer contours on the same sand; the relation stays linear. `up` and `down` step by a twelfth of the configured value (4 m at the upper level). Limited to a quarter of and three times the configured value. Refused while a challenge target is loaded, since a target and its handout carry their own scale |
+| `convergenceColors next\|<name>` | Switch the convergence overlay among the diverging colormaps in `overlayColormaps` (balance, delta, fusion, prinsenvlag), to compare them on the sand |
 | `metContourInterval <value>\|next` | Contour interval; `next` steps through half, one, and two times the preset's default |
 | `metColormap <name>\|next` | Fill colormap. Limited to one change a second, and cross-faded |
 | `fillRange <low> <high>` | Field values at the two ends of the fill colormap |
@@ -133,8 +135,9 @@ default** and **Restore original defaults**, so nobody has to edit a
 file to make the sandbox start the way they like.
 
 - **What is saved:** the preset, wind balance, Coriolis, latitude,
-  friction, every layer, label size, shading, colormaps, contour
-  intervals, value ranges, smoothing, barb spacing, and for topography
+  friction, every layer, label size, shading, colormaps (the
+  convergence overlay's included), contour intervals, the vertical
+  scale of each level, value ranges, smoothing, barb spacing, and for topography
   mode the liquid, sea level, and elevation colors.
 - **What is not:** whether the sandbox starts in topography or
   meteorology mode. That stays in `SARndbox.cfg` (`startInMetMode`) and
@@ -381,7 +384,10 @@ synthetic surface from the command line, with no sandbox running.
 The target file format is documented in `Met/Challenge.h`.
 Every change made from the keypad or panel shows as a short notice on
 the sand for a few seconds ("Friction ON: no effect at this level"), so
-everyone at the box can see what a key press did.
+everyone at the box can see what a key press did. This holds in
+topography mode too: rain and drain on and off (also when they switch
+themselves off), the liquid, the elevation colors, sea level, freezing
+the sand reading, reset, and the change of mode itself.
 
 `etc/Met/Targets` holds three ready-made examples: `example-low-and-high`
 (idealized), and `example-gfs-2026-11-28` and
@@ -398,7 +404,7 @@ dependency. The shipped set is listed in `tools/colormaps/catalogue.txt`:
 | --- | --- | --- |
 | Height or pressure | viridis (default), cividis, plasma, sarndbox-height, gray | `etc/Met/Colormaps`, cycled by `metColormap next` in the order of `fillColormaps` in `SARndbox.cfg` |
 | Vorticity | balance: blue to red, cyclonic red | `etc/Met/Colormaps`, chosen by `vorticityColormap` |
-| Convergence | delta (its middle 40%): blue to green, converging green | chosen by `convergenceColormap` |
+| Convergence | delta (its middle 40%): blue to green, converging green | chosen by `convergenceColormap`, and switched while running with `convergenceColors` |
 | Temperature advection | fusion (reversed): blue to orange-red, warming red | chosen by `advectionColormap` |
 | Challenge difference maps | prinsenvlag (reversed): light blue to orange, sand too high orange | chosen by `differenceColormap` |
 | Topography | topo (sea and land); land-plasma, land-terrain, and land-viridis (land only, so blue on the sand can only be water); plus the stock `etc/HeightColorMap.cpt` | `etc/Met/TopoColormaps`, loaded with the stock command `colorMap Met/TopoColormaps/land-plasma.cpt` or from the control panel |

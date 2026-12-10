@@ -311,6 +311,7 @@ class Sandbox:public Vrui::Application,public GLObject
 	void stopRecording(void); // Met Sandbox
 	void setPipeWater(int which,bool on,double seconds); // Met Sandbox: starts or stops rain (0) or draining (1) over the whole box, as the stock Manage Water tool does, for at most the given time
 	void updateExtraStatus(void); // Met Sandbox: hands the state the meteorology mode does not know about to its status file
+	void notice(const std::string& text); // Met Sandbox: shows a short notice on the sand, in either mode
 	bool metCommand(const std::vector<std::string>& tokens); // Met Sandbox: executes a control command that is not one of the stock ones; returns false if it is not recognized
 	
 	/* Constructors and destructors: */

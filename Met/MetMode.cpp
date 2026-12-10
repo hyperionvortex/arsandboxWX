@@ -92,7 +92,7 @@ Methods of class MetMode::DataItem:
 MetMode::DataItem::DataItem(void)
 	:fieldTexture(0),fieldVersion(0),
 	 fillMapTexture(0),fillMapVersion(0),
-	 overlayMapTexture(0)
+	 overlayMapTexture(0),overlayMapVersion(0)
 	{
 	glGenTextures(1,&fieldTexture);
 	glGenTextures(1,&fillMapTexture);
@@ -846,7 +846,7 @@ void MetMode::drawBanner(void) const
 	double left=bannerUntil-Vrui::getApplicationTime();
 	if(left<=0.0||bannerText.empty())
 		return;
-	GLfloat alpha=GLfloat(left<0.5?left*2.0:1.0)*brightness.current;
+	GLfloat alpha=GLfloat(left<0.5?left*2.0:1.0)*(state.active?brightness.current:1.0f); // Topography mode has no fade of its own
 	float band=float(borderWidth/mapWidth*boxSize[0]);
 	font->setTextHeight(textHeight*1.5f);
 	font->setHAlignment(GLFont::Center);
@@ -903,6 +903,12 @@ std::string MetMode::describeChange(const std::vector<std::string>& tokens) cons
 		snprintf(text,sizeof(text),"Colors: %s",colormapNames[size_t(state.colormap)].c_str());
 	else if(is(c,"metContourInterval"))
 		snprintf(text,sizeof(text),"Contours every %g %s",preset.contourInterval,preset.units());
+	else if(is(c,"scalePerCm")&&scaleRefused)
+		snprintf(text,sizeof(text),"Scale not changed: the challenge target sets it");
+	else if(is(c,"scalePerCm"))
+		snprintf(text,sizeof(text),"1 cm of sand is %.3g %s",preset.scalePerCm,preset.units());
+	else if(is(c,"convergenceColors"))
+		snprintf(text,sizeof(text),"Convergence colors: %s",overlayMapNames[size_t(state.convergenceMap)].c_str());
 	else if(is(c,"reset"))
 		snprintf(text,sizeof(text),"Reset to defaults");
 	else if(is(c,"challenge"))
@@ -1101,6 +1107,14 @@ void MetMode::readDefaults(std::istream& file)
 				if(colormapNames[i]==word)
 					state.colormap=int(i);
 			}
+		else if(key=="convergenceColormap")
+			{
+			for(size_t i=0;i<overlayMapNames.size();++i)
+				if(overlayMapNames[i]==word)
+					state.convergenceMap=int(i);
+			}
+		else if(key.compare(0,10,"scalePerCm")==0&&key.size()==11&&key[10]>='0'&&key[10]<'3'&&number>0.0)
+			state.presets[key[10]-'0'].scalePerCm=number;
 		else if(key=="smoothing"&&number>=0.0&&number2>=number)
 			{
 			state.sigma1=number;
@@ -1121,6 +1135,8 @@ void MetMode::readDefaults(std::istream& file)
 	loadColorMap(colormapNames[size_t(state.colormap)],fillMaps[0]);
 	fillMaps[1]=fillMaps[0];
 	++fillMapVersion;
+	loadColorMap(overlayMapNames[size_t(state.convergenceMap)],overlayMaps[1]);
+	++overlayMapVersion;
 	defaults=state;
 	overlayKind=wantedOverlayKind();
 	updateTargets();
@@ -1156,11 +1172,13 @@ void MetMode::writeDefaults(std::ostream& file) const
 	file<<"shading "<<(state.shadeSpeed?"speed":"height")<<std::endl;
 	file<<"windSymbols "<<(state.arrows?"arrows":"barbs")<<std::endl;
 	file<<"colormap "<<colormapNames[size_t(state.colormap)]<<std::endl;
+	file<<"convergenceColormap "<<overlayMapNames[size_t(state.convergenceMap)]<<std::endl;
 	file<<"smoothing "<<state.sigma1<<' '<<state.sigma2<<std::endl;
 	file<<"barbSpacing "<<state.barbSpacing<<std::endl;
 	for(int i=0;i<3;++i)
 		{
 		file<<"contourInterval"<<i<<' '<<state.presets[i].contourInterval<<std::endl;
+		file<<"scalePerCm"<<i<<' '<<state.presets[i].scalePerCm<<std::endl;
 		file<<"fillRange"<<i<<' '<<state.fillRange[i][0]<<' '<<state.fillRange[i][1]<<std::endl;
 		}
 	}
@@ -1197,6 +1215,11 @@ void MetMode::writeStatus(void)
 	status<<"units "<<preset.units()<<std::endl;
 	status<<"refValue "<<preset.refValue<<std::endl;
 	status<<"scalePerCm "<<preset.scalePerCm<<std::endl;
+	status<<"convergenceColormap "<<overlayMapNames[size_t(state.convergenceMap)]<<std::endl;
+	status<<"overlayColormaps";
+	for(size_t i=0;i<overlayMapNames.size();++i)
+		status<<' '<<overlayMapNames[i];
+	status<<std::endl;
 	status<<"contourInterval "<<preset.contourInterval<<std::endl;
 	status<<"fillRange "<<state.fillRange[state.preset][0]<<' '<<state.fillRange[state.preset][1]<<std::endl;
 	status<<"coriolis "<<(state.dynamics.coriolis?"on":"off")<<std::endl;
@@ -1260,6 +1283,7 @@ MetMode::MetMode(const Misc::ConfigurationFileSection& cfg,const std::string& co
 	 haveTarget(false),haveScore(false),overlayKind(0),
 	 inputVersion(0),inputFrameVersion(0),keepRunning(false),
 	 haveResult(false),fieldVersion(0),
+	 overlayMapVersion(0),scaleRefused(false),
 	 bannerUntil(-1000.0),haveNoBalance(false),
 	 lastBarbUpdate(-1000.0),barbsDirty(true),
 	 pendingAction(0),pendingPreset(0),
@@ -1371,7 +1395,24 @@ MetMode::MetMode(const Misc::ConfigurationFileSection& cfg,const std::string& co
 	fillMaps[1]=fillMaps[0];
 	/* Each overlay has its own diverging map, so that one cannot be taken for another: */
 	loadColorMap(cfg.retrieveValue<std::string>("./vorticityColormap","balance"),overlayMaps[0]);
-	loadColorMap(cfg.retrieveValue<std::string>("./convergenceColormap","delta"),overlayMaps[1]);
+	std::vector<std::string> defaultOverlayNames;
+	defaultOverlayNames.push_back("balance");
+	defaultOverlayNames.push_back("delta");
+	defaultOverlayNames.push_back("fusion");
+	defaultOverlayNames.push_back("prinsenvlag");
+	overlayMapNames=cfg.retrieveValue<std::vector<std::string> >("./overlayColormaps",defaultOverlayNames);
+	std::string convergenceName=cfg.retrieveValue<std::string>("./convergenceColormap","delta");
+	state.convergenceMap=-1;
+	for(size_t i=0;i<overlayMapNames.size();++i)
+		if(overlayMapNames[i]==convergenceName)
+			state.convergenceMap=int(i);
+	if(state.convergenceMap<0)
+		{
+		/* The configured map joins the ones the convergenceColors command steps through: */
+		overlayMapNames.push_back(convergenceName);
+		state.convergenceMap=int(overlayMapNames.size())-1;
+		}
+	loadColorMap(convergenceName,overlayMaps[1]);
 	loadColorMap(cfg.retrieveValue<std::string>("./differenceColormap","prinsenvlag"),overlayMaps[2]);
 	loadColorMap(cfg.retrieveValue<std::string>("./advectionColormap","fusion"),overlayMaps[3]);
 	
@@ -1481,6 +1522,7 @@ void MetMode::initContext(GLContextData& contextData) const
 	glTexImage2D(GL_TEXTURE_2D,0,GL_RGB8,256,4,0,GL_RGB,GL_FLOAT,0);
 	for(int i=0;i<4;++i)
 		glTexSubImage2D(GL_TEXTURE_2D,0,0,i,256,1,GL_RGB,GL_FLOAT,&overlayMaps[i][0]);
+	dataItem->overlayMapVersion=overlayMapVersion;
 	glBindTexture(GL_TEXTURE_2D,0);
 	}
 
@@ -1511,6 +1553,8 @@ void MetMode::frame(void)
 		/* Topography mode: nothing to animate, but the control panel still reads the status file: */
 		if(stateVersion!=writtenStateVersion)
 			writeStatus();
+		if(now<bannerUntil+0.1)
+			Vrui::scheduleUpdate(now+1.0/30.0); // Keep drawing while a notice is up, and once more to clear it
 		return;
 		}
 	
@@ -1576,7 +1620,10 @@ void MetMode::frame(void)
 			brightness.target=1.0f;
 			}
 		else
+			{
 			state.active=false;
+			notify("Topography mode");
+			}
 		pendingAction=0;
 		changed();
 		fading=true;
@@ -1607,6 +1654,7 @@ void MetMode::setActive(bool newActive)
 		pendingAction=0;
 		brightness=Fade(0.0f);
 		brightness.target=1.0f;
+		notify("Meteorology mode");
 		changed();
 		}
 	else if(!newActive&&state.active&&pendingAction!=2)
@@ -1804,6 +1852,50 @@ bool MetMode::command(const std::vector<std::string>& tokens)
 		if(ok)
 			pushProcessSettings();
 		}
+	else if(is(c,"scalePerCm")&&tokens.size()==2)
+		{
+		/* How many meters or hPa one cm of sand stands for; less makes every wind gentler: */
+		Preset& preset=state.presets[state.preset];
+		double factory=factoryDefaults.presets[state.preset].scalePerCm;
+		double step=factory/12.0; // 4 m at the upper level's 48 m per cm
+		double value=preset.scalePerCm;
+		if(is(tokens[1],"up"))
+			value=(floor(value/step+0.5)+1.0)*step;
+		else if(is(tokens[1],"down"))
+			value=(floor(value/step+0.5)-1.0)*step;
+		else if(atof(tokens[1].c_str())>0.0)
+			value=atof(tokens[1].c_str());
+		else
+			ok=false;
+		if(ok&&haveTarget)
+			scaleRefused=true; // A challenge target carries its own scale, and its handout states it
+		else if(ok)
+			{
+			/* Stay within a quarter of and three times the configured scale: */
+			preset.scalePerCm=value<factory*0.25?factory*0.25:(value>factory*3.0?factory*3.0:value);
+			barbSteps.clear();
+			pushProcessSettings();
+			}
+		}
+	else if(is(c,"convergenceColors")&&tokens.size()==2)
+		{
+		/* Switch the convergence overlay among the diverging color maps: */
+		int newIndex=-1;
+		if(is(tokens[1],"next"))
+			newIndex=(state.convergenceMap+1)%int(overlayMapNames.size());
+		else
+			for(size_t i=0;i<overlayMapNames.size();++i)
+				if(is(tokens[1],overlayMapNames[i].c_str()))
+					newIndex=int(i);
+		if(newIndex>=0)
+			{
+			state.convergenceMap=newIndex;
+			loadColorMap(overlayMapNames[size_t(newIndex)],overlayMaps[1]);
+			++overlayMapVersion;
+			}
+		else
+			ok=false;
+		}
 	else if(is(c,"metColormap")&&tokens.size()==2)
 		{
 		/* Color map changes are limited to one a second and never interrupt a running cross-fade: */
@@ -1858,7 +1950,13 @@ bool MetMode::command(const std::vector<std::string>& tokens)
 		bool active=state.active;
 		int preset=state.preset;
 		int oldColormap=state.colormap;
+		int oldConvergenceMap=state.convergenceMap;
 		state=defaults;
+		if(state.convergenceMap!=oldConvergenceMap)
+			{
+			loadColorMap(overlayMapNames[size_t(state.convergenceMap)],overlayMaps[1]);
+			++overlayMapVersion;
+			}
 		state.active=active;
 		state.preset=preset;
 		if(preset!=defaults.preset)
@@ -1965,6 +2063,7 @@ bool MetMode::command(const std::vector<std::string>& tokens)
 		if(!notice.empty())
 			notify(notice);
 		}
+	scaleRefused=false;
 	updateTargets();
 	changed();
 	Vrui::requestUpdate();
@@ -2059,6 +2158,52 @@ void MetMode::drawBarb(const MetMode::BarbInstance& barb,bool feathersLeft) cons
 	glEnd();
 	}
 
+void MetMode::beginBoxSpace(const PTransform& projectionModelview) const
+	{
+	glPushAttrib(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_ENABLE_BIT|GL_LINE_BIT|GL_POLYGON_BIT|GL_TEXTURE_BIT);
+	glDisable(GL_LIGHTING);
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_CULL_FACE);
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+	glEnable(GL_LINE_SMOOTH);
+	
+	/* Draw in box space: */
+	PTransform boxToClip=projectionModelview;
+	boxToClip*=Geometry::invert(boxTransform);
+	GLdouble matrix[16];
+	for(int j=0;j<4;++j)
+		for(int i=0;i<4;++i)
+			matrix[j*4+i]=boxToClip.getMatrix()(i,j);
+	glMatrixMode(GL_PROJECTION);
+	glPushMatrix();
+	glLoadMatrixd(matrix);
+	glMatrixMode(GL_MODELVIEW);
+	glPushMatrix();
+	glLoadIdentity();
+	}
+
+void MetMode::endBoxSpace(void) const
+	{
+	glMatrixMode(GL_PROJECTION);
+	glPopMatrix();
+	glMatrixMode(GL_MODELVIEW);
+	glPopMatrix();
+	glPopAttrib();
+	}
+
+void MetMode::renderBanner(const PTransform& projectionModelview) const
+	{
+	/* Topography mode: only the notice of the last change is drawn over the stock picture: */
+	if(Vrui::getApplicationTime()>=bannerUntil||bannerText.empty())
+		return;
+	glUseProgramObjectARB(0);
+	beginBoxSpace(projectionModelview);
+	glActiveTextureARB(GL_TEXTURE0_ARB);
+	drawBanner();
+	endBoxSpace();
+	}
+
 void MetMode::render(const PTransform& projectionModelview,GLContextData& contextData,TextureTracker& textureTracker) const
 	{
 	DataItem* dataItem=contextData.retrieveDataItem<DataItem>(this);
@@ -2136,6 +2281,12 @@ void MetMode::render(const PTransform& projectionModelview,GLContextData& contex
 		dataItem->fillMapVersion=fillMapVersion;
 		}
 	dataItem->surfaceShader.uploadUniform(textureTracker.bindTexture(GL_TEXTURE_2D,dataItem->overlayMapTexture));
+	if(dataItem->overlayMapVersion!=overlayMapVersion)
+		{
+		for(int i=0;i<4;++i)
+			glTexSubImage2D(GL_TEXTURE_2D,0,0,i,256,1,GL_RGB,GL_FLOAT,&overlayMaps[i][0]);
+		dataItem->overlayMapVersion=overlayMapVersion;
+		}
 	
 	/* Upload the display settings: */
 	dataItem->surfaceShader.uploadUniform(GLfloat(gridSize[0]),GLfloat(gridSize[1]));
@@ -2164,27 +2315,7 @@ void MetMode::render(const PTransform& projectionModelview,GLContextData& contex
 	lines and letters in box space at the height of the sand
 	*********************************************************************/
 	
-	glPushAttrib(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT|GL_ENABLE_BIT|GL_LINE_BIT|GL_POLYGON_BIT|GL_TEXTURE_BIT);
-	glDisable(GL_LIGHTING);
-	glDisable(GL_DEPTH_TEST);
-	glDisable(GL_CULL_FACE);
-	glEnable(GL_BLEND);
-	glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
-	glEnable(GL_LINE_SMOOTH);
-	
-	/* Draw in box space: */
-	PTransform boxToClip=projectionModelview;
-	boxToClip*=Geometry::invert(boxTransform);
-	GLdouble matrix[16];
-	for(int j=0;j<4;++j)
-		for(int i=0;i<4;++i)
-			matrix[j*4+i]=boxToClip.getMatrix()(i,j);
-	glMatrixMode(GL_PROJECTION);
-	glPushMatrix();
-	glLoadMatrixd(matrix);
-	glMatrixMode(GL_MODELVIEW);
-	glPushMatrix();
-	glLoadIdentity();
+	beginBoxSpace(projectionModelview);
 	
 	if(haveResult&&barbOpacity.current>0.0f)
 		{
@@ -2271,11 +2402,7 @@ void MetMode::render(const PTransform& projectionModelview,GLContextData& contex
 	if(challengeOpacity.current>0.0f&&haveTarget)
 		drawChallengeStrip();
 	
-	glMatrixMode(GL_PROJECTION);
-	glPopMatrix();
-	glMatrixMode(GL_MODELVIEW);
-	glPopMatrix();
-	glPopAttrib();
+	endBoxSpace();
 	}
 
 }

@@ -61,7 +61,9 @@ press shows a short notice on the sand saying what changed.
 | 0 | Reset to defaults | |
 
 Latitude and the friction angle have no key: use their number boxes in
-the panel's Dynamics section. Latitude steps by 5 degrees; negative is
+the panel's Dynamics section. The Display section has two more: the
+vertical scale (how many meters one cm of sand stands for; smaller
+gives gentler winds) and **Next convergence colors**. Latitude steps by 5 degrees; negative is
 south; near the equator the wind stops following the contours.
 
 A good sequence: build one low and one high, show the barbs circling
@@ -85,6 +87,9 @@ Everything here is in the panel's "Topography mode" section:
 | Elevation colors, or K | Stock (sea and land), three land-only maps, an ocean chart |
 | Sea level | Where the colors put the shoreline, in cm from level sand (default -3) |
 | Contour lines, Contour spacing | |
+
+Each of these shows a short notice on the sand, as in meteorology
+mode.
 
 **Rain from a hand:** hold one hand flat, fingers spread, 20 to 30 cm
 above the sand for a few seconds. It rains underneath.

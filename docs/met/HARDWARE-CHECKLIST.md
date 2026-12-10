@@ -9,6 +9,10 @@ the camera and its own rendered frames but cannot see the sand, so
 anything about how the projection looks still needs a person. Photos of
 the sand are the most useful reply.
 
+The list for the next session at the box is `SAND-TEST.md`. Entries
+below dated before 5 December 2026 were made with a 500 hPa upper level
+(5520 m, 60 m per cm); the default is now 300 hPa (9120 m, 48 m per cm).
+
 ## What has been checked without hardware
 
 - Unit tests: 46 checks of the CPU physics against analytic answers
@@ -50,11 +54,15 @@ the sand are the most useful reply.
       side is near is chosen when the box layout is written
       (`tools/setup/measure_box.py --near`), so boxes with the camera
       mounted any of the four ways round are covered.
-- [x] Flat sand sits exactly on the base contour (5520 m or 1000 hPa).
+- [x] Flat sand sits exactly on the base contour (then 5520 m at
+      500 hPa; now 9120 m at the 300 hPa upper level, or 1000 hPa).
       Does that contour wander distractingly over level sand? **Yes.**
       On sand flattened by hand (0.6 cm standard deviation) the thick
       contour wanders across the whole box and barbs show 5 to 15 kt.
-      Not yet decided what to do about it.
+      Not yet decided what to do about it. Since then the scale has gone
+      from 60 to 48 m per cm, which gives about 13 kt on the flat-sand
+      recording, and the `scalePerCm` command and panel box allow
+      trying lower values on the sand (see `SAND-TEST.md`).
 - [ ] Do contours hold steady once hands are out of the box?
 - [ ] Are barb speeds sensible for ordinary sculpted features (the spec
       asks for 20 to 120 kt)? If not, the vertical scale and smoothing

@@ -1893,7 +1893,10 @@ void Sandbox::frame(void)
 	/* Met Sandbox: rain and draining started from the control pipe switch themselves off, so a front end that dies cannot flood the box: */
 	for(int i=0;i<2;++i)
 		if(pipeWater[i]&&Vrui::getApplicationTime()>=pipeWaterEnd[i])
+			{
 			setPipeWater(i,false,0.0);
+			notice(i==0?"Rain OFF":"Drain OFF");
+			}
 	if(pipeWater[0]||pipeWater[1])
 		Vrui::scheduleUpdate(Vrui::getApplicationTime()+1.0/30.0);
 	
@@ -2145,6 +2148,14 @@ void Sandbox::setSeaLevel(double newSeaLevel)
 	updateExtraStatus();
 	}
 
+void Sandbox::notice(const std::string& text)
+	{
+	/* A short notice on the sand of what a command did: */
+	if(metMode!=0)
+		metMode->notify(text);
+	Vrui::requestUpdate();
+	}
+
 void Sandbox::updateExtraStatus(void)
 	{
 	if(metMode==0)
@@ -2276,6 +2287,16 @@ bool Sandbox::metCommand(const std::vector<std::string>& tokens)
 				if(topoColormaps[i]==tokens[1]||topoColormaps[i].find("/"+tokens[1]+".cpt")!=std::string::npos||topoColormaps[i]==tokens[1]+".cpt")
 					setTopoColormap(int(i));
 			}
+		if(!topoColormaps.empty())
+			{
+			/* Name the map without its folder and extension: */
+			std::string name=topoColormaps[size_t(topoColormap)];
+			if(name.rfind('/')!=std::string::npos)
+				name=name.substr(name.rfind('/')+1);
+			if(name.rfind('.')!=std::string::npos)
+				name=name.substr(0,name.rfind('.'));
+			notice("Elevation colors: "+(name=="HeightColorMap"?std::string("stock"):name));
+			}
 		return true;
 		}
 	if(isToken(tokens[0],"seaLevel")&&tokens.size()==2)
@@ -2287,6 +2308,11 @@ bool Sandbox::metCommand(const std::vector<std::string>& tokens)
 			setSeaLevel(seaLevel-0.5);
 		else
 			setSeaLevel(atof(tokens[1].c_str()));
+		{
+		char buffer[64];
+		snprintf(buffer,sizeof(buffer),"Sea level %+g cm from level sand",seaLevel);
+		notice(buffer);
+		}
 		return true;
 		}
 	if(isToken(tokens[0],"waterStats"))
@@ -2311,6 +2337,10 @@ bool Sandbox::metCommand(const std::vector<std::string>& tokens)
 			else
 				std::cerr<<"Unknown water color "<<tokens[1]<<"; the choices are stock, blue, ocean, lava, toxic, next"<<std::endl;
 			}
+		{
+		const char* const liquidNames[5]={"stock water","blue","ocean","lava","toxic"};
+		notice(std::string("Liquid: ")+liquidNames[waterStyle]);
+		}
 		return true;
 		}
 	if(isToken(tokens[0],"rain")||isToken(tokens[0],"drain"))
@@ -2318,8 +2348,13 @@ bool Sandbox::metCommand(const std::vector<std::string>& tokens)
 		/* Rain on or drain the whole box: on, off, toggle, or a number of seconds: */
 		int which=isToken(tokens[0],"rain")?0:1;
 		if(metMode!=0&&metMode->isActive())
+			{
 			std::cerr<<"Ignoring "<<tokens[0]<<" control pipe command in meteorology mode"<<std::endl;
-		else if(tokens.size()==1||isToken(tokens[1],"toggle"))
+			notice(which==0?"Rain works in topography mode only":"Draining works in topography mode only");
+			return true;
+			}
+		bool wasOn=pipeWater[which];
+		if(tokens.size()==1||isToken(tokens[1],"toggle"))
 			setPipeWater(which,!pipeWater[which],0.0);
 		else if(isToken(tokens[1],"on"))
 			setPipeWater(which,true,0.0);
@@ -2329,6 +2364,10 @@ bool Sandbox::metCommand(const std::vector<std::string>& tokens)
 			setPipeWater(which,true,atof(tokens[1].c_str()));
 		else
 			std::cerr<<"Malformed "<<tokens[0]<<" control pipe command"<<std::endl;
+		if(waterTable==0)
+			notice("No water: the water simulation is off");
+		else if(pipeWater[which]!=wasOn) // A held key resends "on"; say it once
+			notice(std::string(which==0?"Rain ":"Drain ")+(pipeWater[which]?"ON":"OFF"));
 		return true;
 		}
 	if(isToken(tokens[0],"record"))
@@ -2358,6 +2397,7 @@ bool Sandbox::metCommand(const std::vector<std::string>& tokens)
 			pauseUpdates=!pauseUpdates;
 		pauseUpdatesToggle->setToggle(pauseUpdates);
 		updateExtraStatus();
+		notice(pauseUpdates?"Sand reading FROZEN":"Sand reading live");
 		return true;
 		}
 	
@@ -2722,6 +2762,14 @@ void Sandbox::display(GLContextData& contextData) const
 		
 		/* Uninstall any remaining shader programs: */
 		glUseProgramObjectARB(0);
+		
+		if(metMode!=0&&!metMode->isActive())
+			{
+			/* Met Sandbox: the notice of the last change, over the topography: */
+			PTransform projectionModelview=projection;
+			projectionModelview*=ds.modelviewNavigational;
+			metMode->renderBanner(projectionModelview);
+			}
 		
 		/* Call the remote server's render method: */
 		if(remoteServer!=0)

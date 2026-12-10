@@ -104,3 +104,12 @@ Changes relative to Augmented Reality Sandbox 5.1 (upstream commit
   or a topography page and keeps each picture in step with its setting.
   The part that talks to the pad itself is not written yet.
 - `preset next` steps through upper level, lower level, surface.
+- `scalePerCm <value>|up|down`, and a panel box, change the vertical
+  scale of the current level while running; refused while a challenge
+  target is loaded. Saved with the defaults.
+- `convergenceColors next|<name>`, and a panel button, switch the
+  convergence overlay's colormap while running. Saved with the defaults.
+- Notices on the sand in topography mode as well: rain, drain, liquid,
+  elevation colors, sea level, freeze, reset, and the change of mode.
+- `docs/met/SAND-TEST.md`: a one-page list for the next session at the
+  box.

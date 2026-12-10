@@ -120,6 +120,9 @@ class Panel(Gtk.Window):
         # Display
         box = self.group(right, "Display")
         self.contour_interval = self.spin_row(box, "Contour interval", 0.5, 240, 1, lambda v: "metContourInterval %g" % v)
+        self.scale = self.spin_row(box, "Vertical scale: 1 cm of sand is", 0.5, 150, 0.2, lambda v: "scalePerCm %g" % v)
+        self.scale_note = Gtk.Label(xalign=0)
+        box.pack_start(self.scale_note, False, False, 0)
         self.fill_min = self.spin_row(box, "Colormap value range: low end", 0, 10000, 1, None)
         self.fill_max = self.spin_row(box, "Colormap value range: high end", 0, 10000, 1, None)
         button = Gtk.Button(label="Apply value range")
@@ -131,6 +134,12 @@ class Panel(Gtk.Window):
         button.connect("clicked", lambda b: self.send("colors next"))
         box.pack_start(Gtk.Label(label="Color fill shows   [W]", xalign=0), False, False, 0)
         self.shading = self.radio_row(box, [("height", "Height or pressure"), ("speed", "Wind speed")], lambda v: "shading " + v)
+        box.pack_start(button, False, False, 0)
+
+        self.convergence_colors = Gtk.Label(xalign=0)
+        box.pack_start(self.convergence_colors, False, False, 0)
+        button = Gtk.Button(label="Next convergence colors")
+        button.connect("clicked", lambda b: self.send("convergenceColors next"))
         box.pack_start(button, False, False, 0)
 
         # Smoothing
@@ -420,6 +429,7 @@ class Panel(Gtk.Window):
                 (self.friction_angle, "frictionAngle", 0),
                 (self.barb_spacing, "barbSpacing", 0),
                 (self.contour_interval, "contourInterval", 0),
+                (self.scale, "scalePerCm", 0),
                 (self.fill_min, "fillRange", 0),
                 (self.fill_max, "fillRange", 1),
                 (self.sigma1, "smoothing", 0),
@@ -431,6 +441,10 @@ class Panel(Gtk.Window):
                     spin.set_value(float(status[key].split()[index]))
             self.cross_angle.set_text("Wind crosses contours at %.0f degrees" % float(status.get("crossAngle", "0")))
             self.colormap.set_text("Colormap: %s   Units: %s" % (status.get("colormap", "?"), status.get("units", "?")))
+            step = {"upper": 4.0, "850": 1.0, "surface": 0.2}.get(status.get("preset"), 1.0)
+            self.scale.set_increments(step, step * 3)
+            self.convergence_colors.set_text("Convergence colors: %s" % status.get("convergenceColormap", "?"))
+            self.scale_note.set_text("   %s. Smaller is gentler wind. Fixed while a challenge target is loaded." % status.get("units", ""))
             if "waterColor" in status:
                 self.water_color.set_active_id(status["waterColor"])
             if status.get("water") == "off":
