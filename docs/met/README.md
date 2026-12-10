@@ -391,11 +391,11 @@ topography mode too: rain and drain on and off (also when they switch
 themselves off), the liquid, the elevation colors, sea level, freezing
 the sand reading, reset, and the change of mode itself.
 
-`etc/Met/Targets` holds three ready-made examples: `example-low-and-high`
-(idealized), and `example-gfs-2026-11-28` and
-`example-gfs-slp-2026-11-28` (the real 500 hPa and sea-level pressure
-analyses over central North America for one time; GFS data are in the
-public domain).
+`etc/Met/Targets` holds four ready-made examples: `example-low-and-high`
+(idealized), and `example-gfs-300-2026-11-28`, `example-gfs-2026-11-28`,
+and `example-gfs-slp-2026-11-28` (the real 300 hPa, 500 hPa, and
+sea-level pressure analyses over central North America for one time;
+GFS data are in the public domain).
 
 ## Colormaps
 

@@ -125,7 +125,8 @@ leave the exercise.
 In meteorology mode, in the panel's Challenge section:
 
 1. **Load target...** and pick `example-low-and-high.mst`,
-   `example-gfs-2026-11-28.mst` (a real 500 hPa map), or one of the
+   `example-gfs-300-2026-11-28.mst` (a real 300 hPa map; the same day
+   at 500 hPa and at the surface is there too), or one of the
    `lesson-*.mst` patterns (tilted troughs, foldover and bent-back
    ridges).
 2. **Start**, and let students build it. The printable maps are next to

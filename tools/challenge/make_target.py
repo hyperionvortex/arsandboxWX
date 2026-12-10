@@ -68,7 +68,7 @@ PRESETS = {
     "surface": dict(title="Sea-level pressure", units="hPa", ref=1000.0, scale=3.2, interval=4.0, fill=(968.0, 1032.0), force=100.0 / AIR_DENSITY, friction=30.0, level=0),
 }
 
-GFS_BUCKET = "https://noaa-gfs-bdp-pds.s3.amazonaws.com"
+GFS_BUCKET = "https://noaa-gfs-bdp-pds.s3.dualstack.us-east-1.amazonaws.com"  # The dual-stack address also answers on IPv6-only networks
 
 
 class TargetError(Exception):
