@@ -142,6 +142,34 @@ In meteorology mode, in the panel's Challenge section:
    map of where the sand differs.
 5. **Clear** when done.
 
+## The macro pad (optional)
+
+With a Stream Dock M18 plugged in, start its daemon in a third terminal
+(start at login does this for you):
+
+    python3 tools/macropad/met_pad.py
+
+Each key's picture shows the setting as it is now. The three plain
+buttons along the bottom are, left to right: **meteorology mode**,
+**topography mode**, **reset**. The light around the pad is blue in
+meteorology mode, amber in topography mode, and white while no sandbox
+is running.
+
+| Meteorology page | Keys, left to right |
+| --- | --- |
+| Top row | Coriolis, hemisphere, latitude up, latitude down, friction |
+| Middle row | Level, wind balance, barbs or arrows, shade height or speed, next colors |
+| Bottom row | Vorticity, convergence, H and L, contour labels, (unused) |
+
+| Topography page | Keys, left to right |
+| --- | --- |
+| Top row | Rain, drain, liquid, next colors, (unused) |
+| Middle row | Sea level up, sea level down |
+
+Rain and drain work only while the key is held, and stop by themselves
+after 10 seconds. To change what a key does or shows, edit
+`tools/macropad/layout.txt`.
+
 ## Making your setup the default
 
 Set the sandbox up the way you want it to start, then press **Save

@@ -12,8 +12,13 @@ Tested on:
   NVIDIA GeForce RTX 3060, NVIDIA driver 580.196.07 (proprietary)
   Kinect for Xbox 360, model 1414
   Projector at 1600 x 1200
+  Macro pad: VSDinside Stream Dock M18 (USB 5548:1000), stock firmware,
+    on made-up sand only
 
 Not tested yet:
+  An administrator account with a separate sandbox account
+    (install.sh --system-only, --build-only): dry runs only
+  Start at login with the macro pad
   Linux Mint 22.3 MATE and Xfce (the recommended desktops)
   NVIDIA GeForce GTX 980
   AMD and Intel graphics, Kinect v2, other distributions

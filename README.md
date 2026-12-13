@@ -99,7 +99,10 @@ the sandbox.
 - [Full reference](docs/met/README.md): every command, setting, and tool.
 - [Calibration](docs/met/CALIBRATION.md).
 - Keypads and macro pads: `python3 tools/keypad/setup_keymap.py` sets up
-  anything that Linux sees as a keyboard.
+  anything that Linux sees as a keyboard. A Stream Dock M18 (15 picture
+  keys) works as it comes: `python3 tools/macropad/met_pad.py`.
+- [Turning it on and off each day](INSTALL.md#turning-it-on-and-off-each-day),
+  starting at login, and a separate administrator account: INSTALL.md.
 - To use it as a plain AR Sandbox, start it without `-met`.
 
 ## Credits and license
