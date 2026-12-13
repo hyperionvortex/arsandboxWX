@@ -25,6 +25,11 @@ given. Commands are run one at a time; each is in its own box.
 Install **Linux Mint 22.3 MATE** (Xfce should also work). Installing
 Mint erases the drive you install it on.
 
+If the computer already runs an AR Sandbox, a fresh install is still the
+supported way: older versions of Mint are not tested. The box, the
+Kinect, and the projector carry over as they are; calibration is made
+again in step 7.
+
 At the login screen, use the ordinary session. If the session menu
 offers a choice that mentions Wayland, do not pick it.
 
