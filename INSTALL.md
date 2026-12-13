@@ -233,6 +233,41 @@ desktop's **Login Window** settings.
   scripts/start-at-login.sh off
   ```
 
+## Turning it on and off each day
+
+This assumes start at login is on and the account logs in automatically
+(the section above).
+
+**On:**
+
+1. Switch on the projector, and check that the Kinect's power supply is
+   plugged in.
+2. Press the computer's power button.
+3. Wait about a minute. The sand lights up by itself; a macro pad shows
+   "Augmented Reality Sandbox" until the sandbox is ready, then its keys.
+
+**Off:**
+
+1. On the monitor, open the menu, choose **Quit**, then **Shut Down**.
+   Nothing needs to be saved or closed first: settings and calibration
+   are already on the disk.
+2. Switch the projector off with its own button or remote, and leave it
+   plugged in until its fan stops.
+3. The Kinect and the pad need nothing.
+
+Do not switch the computer off at the wall or by holding its power
+button; that can damage the files on the disk.
+
+To make one short press of the computer's power button shut it down
+cleanly, with no menu: on MATE, open Control Center, **Power
+Management**, General tab, and set "When the power button is pressed" to
+**Shut down**. Then "off" is: press the power button once, wait for the
+computer to go dark, switch off the projector.
+
+**If the sand stays dark:** the sandbox restarts by itself if it stops,
+so first wait a minute. Then check the projector's input and the
+Kinect's power supply, and run `scripts/verify.sh` in a terminal.
+
 ## Optional: a keypad or macro pad
 
 Anything Linux sees as a keyboard can carry the sandbox's functions:
