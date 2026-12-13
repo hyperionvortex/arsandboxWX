@@ -2,6 +2,10 @@
 # Makefile for the Augmented Reality Sandbox.
 # Copyright (c) 2012-2026 Oliver Kreylos
 #
+# Modified in 2026 for the Met Sandbox fork: builds the Met sources and installs
+# the Met shaders, colormaps and targets; Vrui 14.1 by default.
+# See docs/met/CHANGELOG.md.
+#
 # This file is part of the WhyTools Build Environment.
 # 
 # The WhyTools Build Environment is free software; you can redistribute

@@ -2,6 +2,10 @@
 Sandbox - Vrui application to drive an augmented reality sandbox.
 Copyright (c) 2012-2025 Oliver Kreylos
 
+Modified in 2026 for the Met Sandbox fork: members for the meteorology mode
+hooks, control pipe commands, and water options.
+See docs/met/CHANGELOG.md.
+
 This file is part of the Augmented Reality Sandbox (SARndbox).
 
 The Augmented Reality Sandbox is free software; you can redistribute it

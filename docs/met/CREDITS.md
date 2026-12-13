@@ -2,12 +2,11 @@
 
 - **Oliver Kreylos** wrote the Augmented Reality Sandbox, the Vrui VR
   toolkit, and the Kinect 3D video package, on which all of this is
-  built. Copyright in the original files remains his; their GPL headers
-  are unchanged.
+  built. Copyright in the original files remains his. The original files
+  this fork changed keep their GPL headers, with a line added saying
+  that they were modified, when, and for what.
 - **UC Davis DataLab** maintains the current releases in the `vrui-vr`
   GitHub organization.
-- **(name to be added)**, the student whose colormap scripts started
-  this project.
 
 ## Colormaps
 

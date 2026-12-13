@@ -61,7 +61,9 @@ commands, and stops it.
 
 - The sandbox never needs a network to run. Only the installer and the
   GFS download in `make_target.py` use one.
-- Original files keep their GPL headers and copyright lines. New files
+- Original files keep their GPL headers and copyright lines. An original
+  file changed for the first time gets a line in its header saying that
+  it was modified, in which year, and for what. New files
   carry the fork's header. Everything is GPL version 2 or later.
 - Physics changes come with a check in `Met/tests` against an answer
   worked out by hand.

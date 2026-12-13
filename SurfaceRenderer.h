@@ -3,6 +3,10 @@ SurfaceRenderer - Class to render a surface defined by a regular grid in
 depth image space.
 Copyright (c) 2012-2023 Oliver Kreylos
 
+Modified in 2026 for the Met Sandbox fork: access to the elevation color
+map for switching it while running.
+See docs/met/CHANGELOG.md.
+
 This file is part of the Augmented Reality Sandbox (SARndbox).
 
 The Augmented Reality Sandbox is free software; you can redistribute it

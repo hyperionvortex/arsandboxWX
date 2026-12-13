@@ -4,6 +4,10 @@ improved water flow simulation based on Saint-Venant system of partial
 differenctial equations.
 Copyright (c) 2012-2025 Oliver Kreylos
 
+Modified in 2026 for the Met Sandbox fork: an option to measure the stable
+step size less often.
+See docs/met/CHANGELOG.md.
+
 This file is part of the Augmented Reality Sandbox (SARndbox).
 
 The Augmented Reality Sandbox is free software; you can redistribute it
