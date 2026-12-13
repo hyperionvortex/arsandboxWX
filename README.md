@@ -54,7 +54,7 @@ version:
    ```
 
    ```bash
-   git clone REPOSITORY-URL ~/met-sandbox
+   git clone https://github.com/hyperionvortex/arsandboxWX.git ~/met-sandbox
    ```
 
 4. Run the installer. It asks for your password once, and takes 10 to 40

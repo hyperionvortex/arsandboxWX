@@ -71,7 +71,7 @@ sudo apt install git
 ```
 
 ```bash
-git clone REPOSITORY-URL ~/met-sandbox
+git clone https://github.com/hyperionvortex/arsandboxWX.git ~/met-sandbox
 ```
 
 **Without git:** on the repository's web page, press the green **Code**
