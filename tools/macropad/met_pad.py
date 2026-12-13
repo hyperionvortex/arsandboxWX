@@ -68,6 +68,7 @@ class Layout:
     """The layout file: what each key sends and shows on each page."""
 
     def __init__(self, path):
+        self.lights = {}  # "met", "hydro", "off" -> (red, green, blue), or None for no light
         self.pages = {"met": {}, "hydro": {}}  # page -> key -> (command, icon template, hold seconds or None)
         with open(path, encoding="utf-8") as f:
             for number, line in enumerate(f, 1):
@@ -75,6 +76,15 @@ class Layout:
                 if not line:
                     continue
                 fields = [field.strip() for field in line.split("|")]
+                if fields[0] == "light":
+                    try:
+                        color = None if fields[2] == "none" else tuple(int(part) for part in fields[2].split())
+                        if len(fields) != 3 or fields[1] not in ("met", "hydro", "off") or (color and (len(color) != 3 or min(color) < 0 or max(color) > 255)):
+                            raise ValueError
+                    except (ValueError, IndexError):
+                        raise ValueError("%s line %d: expected \"light | met, hydro, or off | red green blue\" or \"| none\"" % (path, number)) from None
+                    self.lights[fields[1]] = color
+                    continue
                 if len(fields) not in (4, 5):
                     raise ValueError("%s line %d: expected 4 or 5 fields" % (path, number))
                 page, key, command, icon = fields[:4]
@@ -116,6 +126,23 @@ def read_status(path):
     return status
 
 
+def sandbox_running(pipe_path):
+    """Whether a sandbox is reading the control pipe. The status file alone cannot tell: it outlives the sandbox."""
+    try:
+        os.close(os.open(pipe_path, os.O_WRONLY | os.O_NONBLOCK))
+        return True
+    except OSError:
+        return False
+
+
+def idle_tiles(path):
+    """Cuts a picture of your own into the 15 keys' pictures; returns {picture name: PIL image}."""
+    from PIL import Image
+
+    image = Image.open(path).convert("RGB").resize((5 * 64, 3 * 64), Image.LANCZOS)
+    return {"idle-%d" % (i + 1): image.crop(((i % 5) * 64, (i // 5) * 64, (i % 5 + 1) * 64, (i // 5 + 1) * 64)) for i in range(15)}
+
+
 def page_for(status):
     return "hydro" if status.get("mode") == "topo" else "met"
 
@@ -131,7 +158,7 @@ def resolve(template, status):
 def pictures(layout, status):
     """Returns {key: picture name or None} for the 15 picture keys as they should look now."""
     if not status:
-        return {key: None for key in PICTURE_KEYS}  # No sandbox: a dark pad
+        return {key: "idle-" + key for key in PICTURE_KEYS}  # No sandbox: one picture across all the keys
     page = layout.pages[page_for(status)]
     return {key: resolve(page[key][1], status) if key in page and page[key][1] else None for key in PICTURE_KEYS}
 
@@ -230,6 +257,11 @@ def run_pad(layout, args):
 
     pipe = Pipe(args.pipe)
     jpegs = {}  # picture name -> JPEG
+    if args.idle_picture and os.path.exists(args.idle_picture):
+        try:
+            jpegs.update({name: streamdock.jpeg(tile) for name, tile in idle_tiles(args.idle_picture).items()})
+        except OSError as err:
+            print("Cannot read %s (%s); using the built-in picture." % (args.idle_picture, err), flush=True)
 
     def jpeg_for(name):
         if name not in jpegs:
@@ -246,9 +278,14 @@ def run_pad(layout, args):
                     time.sleep(2.0)
                     continue
                 shown = {key: None for key in PICTURE_KEYS}
+                light = "unset"
             try:
-                status = read_status(args.status)
+                status = read_status(args.status) if sandbox_running(args.pipe) else {}
                 wanted = pictures(layout, status)
+                wanted_light = layout.lights.get(page_for(status) if status else "off")
+                if wanted_light != light:
+                    pad.set_light(wanted_light, args.light_brightness)
+                    light = wanted_light
                 changed = [key for key in PICTURE_KEYS if wanted[key] != shown[key]]
                 for key in changed:
                     pad.set_picture(key, jpeg_for(wanted[key]) if wanted[key] else None)
@@ -320,6 +357,9 @@ def main():
     parser.add_argument("--test", action="store_true", help="number the keys on the pad and print each press")
     parser.add_argument("--device", metavar="PATH", help="the pad's hidraw device (default: found by its USB ID)")
     parser.add_argument("--brightness", type=int, default=60, help="picture brightness, 0 to 100 (default: %(default)s)")
+    parser.add_argument("--light-brightness", type=int, default=60, help="brightness of the light strip, 0 to 100 (default: %(default)s)")
+    parser.add_argument("--idle-picture", metavar="FILE", default=os.path.join(os.path.expanduser("~"), ".config", "met-sandbox", "pad-idle.png"),
+                        help="a picture of your own to show across the keys while the sandbox is not running (default: %(default)s, if it exists)")
     args = parser.parse_args()
     layout = Layout(args.layout)
     if args.test:

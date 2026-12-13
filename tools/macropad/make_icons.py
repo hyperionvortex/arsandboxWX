@@ -326,6 +326,21 @@ def make(directory):
         icon.caption("Sea level " + ("up" if name == "up" else "down"))
         save(icon, "sealevel-" + name)
 
+    # Shown while the sandbox is not running: one picture across all 15 keys
+    wide = Image.new("RGB", (5 * S, 3 * S), BACK)
+    d = ImageDraw.Draw(wide)
+    for i in range(7):  # Height contours with a trough and a ridge
+        points = [(x, int(S * (0.25 + 0.42 * i + 0.3 * math.sin(2.0 * math.pi * x / (5.0 * S) * 1.0 + 0.6) * (0.5 + 0.12 * i)))) for x in range(0, 5 * S + 1, 16)]
+        d.line(points, fill=(36, 74, 120), width=px(0.03), joint="curve")
+    d.rectangle([2 * S, S, 3 * S, 2 * S], fill=BACK)  # The name, on the middle key
+    d.text((2 * S + S // 2, S + px(0.36)), "Met", fill=WHITE, font=ImageFont.truetype(FONT, px(0.36)), anchor="mm")
+    d.text((2 * S + S // 2, S + px(0.7)), "Sandbox", fill=WHITE, font=ImageFont.truetype(FONT, px(0.2)), anchor="mm")
+    for key in range(15):
+        row, column = divmod(key, 5)
+        tile = wide.crop((column * S, row * S, (column + 1) * S, (row + 1) * S)).resize((SIZE, SIZE), Image.LANCZOS)
+        tile.save(os.path.join(directory, "idle-%d.png" % (key + 1)))
+        made.append("idle-%d" % (key + 1))
+
     return made
 
 

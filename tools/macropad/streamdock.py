@@ -31,6 +31,7 @@ VENDOR, PRODUCT = 0x5548, 0x1000
 PACKET = 1024
 PICTURE_SIZE = 64
 KEEPALIVE_SECONDS = 8.0  # The pad goes back to its own screen if it hears nothing for a while
+LIGHTS = 24  # In the strip around the pad
 BUTTON_IDS = {0x25: "b1", 0x30: "b2", 0x31: "b3"}
 
 
@@ -117,6 +118,13 @@ class StreamDock:
         self._command(b"CLE\0\0\0\xff")
         self.refresh()
 
+    def set_light(self, color, brightness=60):
+        """Sets the light strip to one color (red, green, blue, each 0 to 255); None turns it off."""
+        red, green, blue = color or (0, 0, 0)
+        # Colors first: the strip only shows them once a brightness follows (found by trying it on the pad)
+        self._command(b"SETLB" + bytes([red, green, blue]) * LIGHTS)
+        self._command(b"LBLIG" + bytes([max(0, min(100, int(brightness))) if color else 0]))
+
     def keep_alive(self):
         if time.monotonic() - self.last_sent > KEEPALIVE_SECONDS:
             self._command(b"LIG\0\0" + bytes([self.brightness]))
@@ -132,6 +140,7 @@ class StreamDock:
         try:
             if dark:
                 self.clear()
+                self.set_light(None)
             self._command(b"HAN")
         except OSError:
             pass

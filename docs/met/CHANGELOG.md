@@ -99,14 +99,17 @@ Changes relative to Augmented Reality Sandbox 5.1 (upstream commit
 - Unit tests for the CPU physics, challenge scoring, the key map, the
   colormaps, and the target prep script, run by GitHub Actions.
 - Makefile: default `VRUI_MAKEDIR` corrected from Vrui-14.0 to Vrui-14.1.
-- Macro pad support, without the pad's own software: a layout file, 39
+- Macro pad support, without the pad's own software: a layout file, 54
   pictures drawn by script, and a daemon (`tools/macropad/met_pad.py`)
   that shows a meteorology page or a topography page and keeps each
   picture in step with its setting. Written for and tested on a Stream
   Dock M18 (USB `5548:1000`), through the kernel's hidraw device; the
   installer adds a rule that lets the `input` group open it. Rain and
   drain work only while their key is held, 10 seconds at most. The pad
-  has no freeze key.
+  has no freeze key. While no sandbox is running the keys show one
+  picture across the pad (your own, if you save one as
+  `~/.config/met-sandbox/pad-idle.png`). The pad's light strip takes a
+  color per mode, set in the layout file.
 - `reset` also stops rain and draining.
 - The original water is named "Default" in notices, the panel, and on
   the pad; `waterColor default` is accepted as well as `stock`.

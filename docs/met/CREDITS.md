@@ -44,4 +44,6 @@ The Stream Dock M18's USB protocol used by `tools/macropad/streamdock.py`
 was taken from the description at
 <https://github.com/bidoofgoo/streamdock-m18> (`PROTOCOL.md`), worked out
 from the device by its author. No code was copied; our key order and
-pictures were then checked on a real M18.
+pictures were then checked on a real M18. One difference found there:
+the light strip shows new colors only after a brightness command
+follows them.
