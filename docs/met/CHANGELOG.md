@@ -110,6 +110,10 @@ Changes relative to Augmented Reality Sandbox 5.1 (upstream commit
   picture across the pad (your own, if you save one as
   `~/.config/met-sandbox/pad-idle.png`). The pad's light strip takes a
   color per mode, set in the layout file.
+- `install.sh --system-only --for-user NAME` and `--build-only`, for a
+  machine with an administrator account and a separate sandbox account
+  without administrator rights. The Kinect's udev rule is now taken from
+  a copy in `scripts/`.
 - `reset` also stops rain and draining.
 - The original water is named "Default" in notices, the panel, and on
   the pad; `waterColor default` is accepted as well as `stock`.

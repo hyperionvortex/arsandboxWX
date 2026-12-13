@@ -15,6 +15,15 @@
 #   --skip-system      do not change system settings (udev rule, kernel
 #                      driver blacklist, input group); print them instead
 #   --skip-driver-check  do not stop if NVIDIA's driver is not active
+#   --system-only      only the packages and system settings, no build.
+#                      For an administrator setting the machine up for
+#                      another account; use with --for-user
+#   --for-user NAME    the account that will run the sandbox, if it is not
+#                      the one running this script (it is added to the
+#                      input group)
+#   --build-only       only the build: no packages, no system settings,
+#                      no password. For an account without sudo, after an
+#                      administrator has run --system-only
 #   --sources DIR      take the Vrui and Kinect sources from DIR/vrui and
 #                      DIR/kinect instead of downloading them
 #   --jobs N           parallel build jobs (default: chosen from the
@@ -46,7 +55,7 @@ python3 python3-evdev python3-gi gir1.2-gtk-3.0 python3-pil"
 here="$(cd "$(dirname "$0")" && pwd)"
 deps="$here/deps"
 prefix="$deps/prefix"
-dry=0 yes=0 packages=1 system=1 drivercheck=1 sources="" jobs=""
+dry=0 yes=0 packages=1 system=1 build=1 drivercheck=1 sources="" jobs="" for_user="$USER"
 
 while [ $# -gt 0 ]; do
 	case "$1" in
@@ -55,9 +64,12 @@ while [ $# -gt 0 ]; do
 		--skip-packages) packages=0 ;;
 		--skip-system) system=0 ;;
 		--skip-driver-check) drivercheck=0 ;;
+		--system-only) build=0 ;;
+		--build-only) packages=0; system=0 ;;
+		--for-user) for_user="$2"; shift ;;
 		--sources) sources="$(cd "$2" && pwd)"; shift ;;
 		--jobs) jobs="$2"; shift ;;
-		-h|--help) sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+		-h|--help) sed -n '2,37p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
 		*) echo "Unknown option: $1 (try --help)" >&2; exit 2 ;;
 	esac
 	shift
@@ -73,6 +85,10 @@ stop() { echo; echo "STOPPED: $*" >&2; exit 1; }
 if [ "$(id -u)" = 0 ]; then
 	stop "Run this as the account that will run the sandbox, not as root or with sudo. It asks for the password itself when it needs to."
 fi
+if [ $build = 0 ] && [ $packages = 0 ] && [ $system = 0 ]; then
+	stop "--system-only together with --build-only or both --skip options leaves nothing to do."
+fi
+id "$for_user" > /dev/null 2>&1 || stop "There is no account named $for_user. Create it first (menu, Users and Groups), then run this again."
 case "$here" in
 	*" "*) stop "This folder's path has a space in it ($here). The build tools cannot handle that: move the folder somewhere without spaces, such as ~/met-sandbox." ;;
 esac
@@ -141,6 +157,7 @@ else
 fi
 
 # ---------------------------------------------------------------------
+if [ $build = 1 ]; then
 fetch() {
 	# fetch <name> <commit>: puts the source tree in deps/src/<name>
 	local name=$1 commit=$2 target="$deps/src/$1"
@@ -205,9 +222,12 @@ else
 	echo "   would run: make VRUI_MAKEDIR=$vrui_make -j$jobs   (in $here)"
 fi
 
+else
+	step "Skipping the build (--system-only)"
+fi
+
 # ---------------------------------------------------------------------
-kinect_rule="$deps/src/kinect/share/69-Kinect.rules"
-[ -f "$kinect_rule" ] || kinect_rule="$prefix/share/Kinect-$KINECT_VERSION/69-Kinect.rules"
+kinect_rule="$here/scripts/69-Kinect.rules" # A copy of the Kinect package's own rule file
 if [ $system = 1 ]; then
 	step "System settings (these need your password)"
 	echo "   1. Letting the logged-in user open the Kinect: /etc/udev/rules.d/69-Kinect.rules"
@@ -224,11 +244,13 @@ if [ $system = 1 ]; then
 		echo "blacklist gspca_kinect" | sudo tee /etc/modprobe.d/blacklist-kinect.conf > /dev/null
 		sudo rmmod gspca_kinect 2> /dev/null || true
 	fi
-	echo "   3. Letting $USER read keypads and macro pads: adding $USER to the input group"
-	run sudo usermod -aG input "$USER"
+	echo "   3. Letting $for_user read keypads and macro pads: adding $for_user to the input group"
+	run sudo usermod -aG input "$for_user"
 	echo "   4. Letting the input group open a Stream Dock M18 macro pad: /etc/udev/rules.d/70-met-sandbox-pad.rules"
 	run sudo install -m 644 "$here/tools/macropad/70-met-sandbox-pad.rules" /etc/udev/rules.d/70-met-sandbox-pad.rules
 	run sudo udevadm control --reload-rules
+elif [ $packages = 0 ] && [ $build = 1 ] && ! id -nG | tr ' ' '\n' | grep -qx sudo; then
+	step "System settings are left to an administrator (./install.sh --system-only --for-user $USER)"
 else
 	step "System settings skipped (--skip-system). To do them by hand:"
 	echo "   sudo install -m 644 $kinect_rule /etc/udev/rules.d/69-Kinect.rules"
@@ -242,6 +264,16 @@ fi
 step "Done"
 if [ $dry = 1 ]; then
 	echo "   This was a dry run: nothing was changed."
+	exit 0
+fi
+if [ $build = 0 ]; then
+	cat <<EOF
+   The packages and system settings are in place for $for_user.
+   Next:
+   1. Restart the computer, and log in as $for_user.
+   2. Get the sandbox into that account's home folder, and build it there:
+          ./install.sh --build-only
+EOF
 	exit 0
 fi
 cat <<EOF

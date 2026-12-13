@@ -233,6 +233,50 @@ desktop's **Login Window** settings.
   scripts/start-at-login.sh off
   ```
 
+## Optional: a separate administrator account
+
+For a machine other people will switch on, keep two accounts: your own
+administrator account, and a `sandbox` account with no administrator
+rights that logs in automatically and runs the sandbox. The sandbox
+account's password can then be shared without handing over the machine.
+
+Steps 1 and 2 are as above, in the administrator account (the one made
+while installing Mint). Then, in place of steps 3 to 5:
+
+1. Still as the administrator, create the other account: menu, **Users
+   and Groups**, **Add**; name it `sandbox`, type **Standard**; then
+   click its password field to set a password.
+2. Get the sandbox into the administrator's home folder (step 3 above)
+   and install the packages and system settings for the other account:
+
+   ```bash
+   cd ~/met-sandbox
+   ```
+
+   ```bash
+   ./install.sh --system-only --for-user sandbox
+   ```
+
+3. Restart, and log in as `sandbox`.
+4. Get the sandbox into this account's home folder as well (step 3
+   above, without the `sudo apt install git` line), and build it. This
+   asks for no password:
+
+   ```bash
+   cd ~/met-sandbox
+   ```
+
+   ```bash
+   ./install.sh --build-only
+   ```
+
+5. Carry on from step 6, as `sandbox`. Calibration, start at login, and
+   automatic login all belong to the `sandbox` account.
+
+The copy in the administrator's home folder is only needed again to
+change the system settings, for example after an upgrade that adds one.
+Updates to Mint itself are installed from the administrator account.
+
 ## Turning it on and off each day
 
 This assumes start at login is on and the account logs in automatically

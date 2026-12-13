@@ -23,3 +23,5 @@ jobs:
         run: |
           for script in install.sh scripts/*.sh tools/dev/*.sh; do bash -n "$script"; done
           ./install.sh --dry-run --yes --skip-driver-check
+          ./install.sh --dry-run --yes --skip-driver-check --system-only
+          ./install.sh --dry-run --skip-driver-check --build-only
