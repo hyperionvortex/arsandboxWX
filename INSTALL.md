@@ -12,6 +12,11 @@ given. Commands are run one at a time; each is in its own box.
   power supply, the projector, a second screen, a keyboard and mouse,
   and an internet connection for the installation.
 - Time: about an hour, most of it waiting, plus 20 minutes to calibrate.
+- Decide how many accounts the computer will have. The steps below use
+  one account that installs and runs everything. For a classroom or
+  exhibit, read
+  ["A separate administrator account"](#optional-a-separate-administrator-account)
+  before step 3: it replaces steps 3 to 5.
 - The box, the mounts, and the sand are not covered here. See the
   [original project's instructions](https://web.cs.ucdavis.edu/~okreylos/ResDev/SARndbox/).
 

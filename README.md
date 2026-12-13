@@ -34,8 +34,19 @@ or Intel graphics, Kinect v2, other distributions. See `VERSIONS`.
 ## Install
 
 The full walk-through, with what you should see after each step and what
-to do if you don't, is in **[INSTALL.md](INSTALL.md)**. The short
-version:
+to do if you don't, is in **[INSTALL.md](INSTALL.md)**.
+
+There are two ways to set the computer up:
+
+- **One account** that installs and runs the sandbox. Simplest; the
+  steps below.
+- **Two accounts:** an administrator account, and a `sandbox` account
+  without administrator rights that logs in automatically and runs the
+  sandbox. Better for a classroom or exhibit, where other people switch
+  the machine on. Steps 3 to 5 differ: see
+  [INSTALL.md, "A separate administrator account"](INSTALL.md#optional-a-separate-administrator-account).
+
+The short version, for one account:
 
 1. Install Linux Mint 22.3 MATE. At the login screen, use the ordinary
    (X11) session.
@@ -88,9 +99,13 @@ version:
    python3 tools/panel/met_panel.py
    ```
 
-Everything is built inside the `~/met-sandbox` folder for the account
-that ran the installer. Removing that folder, or that account, removes
-the sandbox.
+Everything is built inside the `~/met-sandbox` folder of the account
+that runs the sandbox. Outside it, the installer adds only packages and
+four small system settings, listed in INSTALL.md.
+
+To have it start by itself when the computer is switched on, and for how
+to switch it off: [INSTALL.md, "Start when the computer is switched on"](INSTALL.md#optional-start-when-the-computer-is-switched-on)
+and ["Turning it on and off each day"](INSTALL.md#turning-it-on-and-off-each-day).
 
 ## Using it
 
@@ -101,8 +116,6 @@ the sandbox.
 - Keypads and macro pads: `python3 tools/keypad/setup_keymap.py` sets up
   anything that Linux sees as a keyboard. A Stream Dock M18 (15 picture
   keys) works as it comes: `python3 tools/macropad/met_pad.py`.
-- [Turning it on and off each day](INSTALL.md#turning-it-on-and-off-each-day),
-  starting at login, and a separate administrator account: INSTALL.md.
 - To use it as a plain AR Sandbox, start it without `-met`.
 
 ## Credits and license
