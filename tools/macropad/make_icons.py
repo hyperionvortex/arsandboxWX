@@ -332,9 +332,16 @@ def make(directory):
     for i in range(7):  # Height contours with a trough and a ridge
         points = [(x, int(S * (0.25 + 0.42 * i + 0.3 * math.sin(2.0 * math.pi * x / (5.0 * S) * 1.0 + 0.6) * (0.5 + 0.12 * i)))) for x in range(0, 5 * S + 1, 16)]
         d.line(points, fill=(36, 74, 120), width=px(0.03), joint="curve")
-    d.rectangle([2 * S, S, 3 * S, 2 * S], fill=BACK)  # The name, on the middle key
-    d.text((2 * S + S // 2, S + px(0.36)), "Met", fill=WHITE, font=ImageFont.truetype(FONT, px(0.36)), anchor="mm")
-    d.text((2 * S + S // 2, S + px(0.7)), "Sandbox", fill=WHITE, font=ImageFont.truetype(FONT, px(0.2)), anchor="mm")
+    # One word on the middle key of each row: a word split across keys reads badly
+    words = ("Augmented", "Reality", "Sandbox")
+    height = 0.24
+    font = ImageFont.truetype(FONT, px(height))
+    while max(font.getlength(word) for word in words) > 0.95 * S:  # One size for all three
+        height *= 0.98
+        font = ImageFont.truetype(FONT, px(height))
+    for row, word in enumerate(words):
+        d.rectangle([2 * S, row * S, 3 * S, (row + 1) * S], fill=BACK)
+        d.text((2 * S + S // 2, row * S + S // 2), word, fill=WHITE, font=font, anchor="mm")
     for key in range(15):
         row, column = divmod(key, 5)
         tile = wide.crop((column * S, row * S, (column + 1) * S, (row + 1) * S)).resize((SIZE, SIZE), Image.LANCZOS)
