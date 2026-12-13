@@ -52,7 +52,7 @@ check(shown["1"] == "rain-on" and shown["3"] == "liquid-lava", "topography mode 
 check(shown["9"] is None and met_pad.command_for(layout, topo, "9") is None, "an unused key is dark and sends nothing")
 check(met_pad.command_for(layout, topo, "b1") == "mode met" and met_pad.command_for(layout, met, "b2") == "mode topo", "the plain buttons switch modes from either page")
 check(met_pad.pictures(layout, {})["8"] == "idle-8", "with no sandbox running the pad shows the idle picture")
-check(layout.lights == {"met": (0, 100, 255), "hydro": (255, 130, 20), "off": None}, "the light strip has a color for each mode and is off with no sandbox")
+check(layout.lights == {"met": (0, 100, 255), "hydro": (255, 130, 20), "off": (255, 255, 255)}, "the light strip has a color for each mode and is white with no sandbox")
 
 check(met_pad.command_for(layout, topo, "1") == "rain 10" and met_pad.command_for(layout, topo, "1", False) == "rain off", "rain is on only while its key is held, for 10 seconds at most")
 check(met_pad.command_for(layout, met, "6", False) is None, "an ordinary key sends nothing on release")

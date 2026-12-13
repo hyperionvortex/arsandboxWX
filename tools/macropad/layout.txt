@@ -61,7 +61,7 @@ hydro | 7  | seaLevel down     | sealevel-down
 # "off" is while the sandbox is not running.
 light | met   | 0 100 255
 light | hydro | 255 130 20
-light | off   | none
+light | off   | 255 255 255
 
 # Plain buttons
 all | b1 | mode met   |
