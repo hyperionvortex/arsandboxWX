@@ -1,4 +1,4 @@
-# Met Sandbox changelog
+# ARSandboxWX changelog
 
 Changes relative to Augmented Reality Sandbox 5.1 (upstream commit
 `ee021ca`).

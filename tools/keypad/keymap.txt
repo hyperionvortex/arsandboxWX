@@ -1,4 +1,4 @@
-# Met Sandbox key map.
+# ARSandboxWX key map.
 #
 # The keypad daemon reads this file. Each key line is
 #   key code | command | label for majors | label for intro classes | color group | options

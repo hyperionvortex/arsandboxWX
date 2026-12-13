@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-# Met Sandbox control panel.
-# Copyright (c) 2026 Met Sandbox contributors
+# ARSandboxWX control panel.
+# Copyright (c) 2026 ARSandboxWX contributors
 #
-# This file is part of the Met Sandbox, a fork of the Augmented Reality
+# This file is part of ARSandboxWX, a fork of the Augmented Reality
 # Sandbox (SARndbox) by Oliver Kreylos, and is distributed under the terms
 # of the GNU General Public License, version 2 or (at your option) any
 # later version. It comes WITHOUT ANY WARRANTY. See COPYING.
-"""Instructor setup panel for the Met Sandbox. It runs as its own program:
+"""Instructor setup panel for ARSandboxWX. It runs as its own program:
 it only sends text commands to the sandbox's control pipe and reads the
 sandbox's status file, so closing or crashing it never stops the sandbox.
 
@@ -60,7 +60,7 @@ SHORTCUTS = {
 
 class Panel(Gtk.Window):
     def __init__(self, pipe_path, status_path, target_dir):
-        super().__init__(title="Met Sandbox control panel")
+        super().__init__(title="ARSandboxWX control panel")
         self.target_dir = target_dir
         self.pipe_path = pipe_path
         self.status_path = status_path
@@ -362,7 +362,7 @@ class Panel(Gtk.Window):
         dialog = Gtk.FileChooserDialog(title="Load a challenge target", parent=self, action=Gtk.FileChooserAction.OPEN)
         dialog.add_buttons(Gtk.STOCK_CANCEL, Gtk.ResponseType.CANCEL, Gtk.STOCK_OPEN, Gtk.ResponseType.OK)
         targets = Gtk.FileFilter()
-        targets.set_name("Met Sandbox targets (*.mst)")
+        targets.set_name("ARSandboxWX targets (*.mst)")
         targets.add_pattern("*.mst")
         dialog.add_filter(targets)
         if os.path.isdir(self.target_dir):

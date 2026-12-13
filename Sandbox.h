@@ -2,7 +2,7 @@
 Sandbox - Vrui application to drive an augmented reality sandbox.
 Copyright (c) 2012-2025 Oliver Kreylos
 
-Modified in 2026 for the Met Sandbox fork: members for the meteorology mode
+Modified in 2026 for the ARSandboxWX fork: members for the meteorology mode
 hooks, control pipe commands, and water options.
 See docs/met/CHANGELOG.md.
 
@@ -73,7 +73,7 @@ class Camera;
 }
 class FrameFilter;
 class DepthImageRenderer;
-class TextureTracker; // Met Sandbox
+class TextureTracker; // ARSandboxWX
 class ElevationColorMap;
 class DEM;
 class SurfaceRenderer;
@@ -256,40 +256,40 @@ class Sandbox:public Vrui::Application,public GLObject
 	GLMotif::TextFieldSlider* waterRoughnessSlider;
 	GLMotif::TextFieldSlider* waterAbsorptionSlider;
 	int controlPipeFd; // File descriptor of an optional named pipe to send control commands to a running AR Sandbox
-	std::string controlPipeBuffer; // Met Sandbox: incomplete last line read from the control pipe
-	bool pipeWater[2]; // Met Sandbox: whether rain (0) or draining (1) started from the control pipe is on
-	float pipeWaterAmount[2]; // Met Sandbox: the deposit rate each added to the water table, to take off again
-	double pipeWaterEnd[2]; // Met Sandbox: application time at which each switches itself off
-	double seaLevel; // Met Sandbox: elevation above the base plane, in cm, that the elevation color map treats as zero
-	void setSeaLevel(double newSeaLevel); // Met Sandbox
-	unsigned int waterStepInterval; // Met Sandbox: the largest stable step size is measured on every this-many-th simulation step of a frame; 1 is stock behavior
-	float waterStepSafety; // Met Sandbox: factor applied to the measured step size for the steps that reuse it
-	mutable int waterCompare[2]; // Met Sandbox: pending request to compare a stepping policy (interval, safety in percent) with stock stepping; interval 0 if none
-	GLfloat advanceWater(GLfloat totalTimeStep,unsigned int maxSteps,unsigned int interval,float safety,unsigned int& numSteps,GLContextData& contextData,TextureTracker& textureTracker) const; // Met Sandbox: runs simulation steps until the given time has been simulated or the step limit is reached; returns the time left over
-	void compareWaterStepping(unsigned int interval,float safety,GLContextData& contextData,TextureTracker& textureTracker) const; // Met Sandbox: runs the same rain-and-settle scenario with stock stepping and with the given policy, from the same dry start, and prints how the results differ
-	std::vector<std::string> topoColormaps; // Met Sandbox: elevation color map files the colormap command steps through in topography mode
-	int topoColormap; // Met Sandbox: index of the current one
-	void setTopoColormap(int newIndex); // Met Sandbox
-	std::string defaultsFileName; // Met Sandbox: file holding the settings the user saved as defaults
-	bool haveSavedDefaults; // Met Sandbox: whether that file exists
-	int defaultWaterStyle,factoryWaterStyle; // Met Sandbox: topography settings Reset returns to, and the configured ones
+	std::string controlPipeBuffer; // ARSandboxWX: incomplete last line read from the control pipe
+	bool pipeWater[2]; // ARSandboxWX: whether rain (0) or draining (1) started from the control pipe is on
+	float pipeWaterAmount[2]; // ARSandboxWX: the deposit rate each added to the water table, to take off again
+	double pipeWaterEnd[2]; // ARSandboxWX: application time at which each switches itself off
+	double seaLevel; // ARSandboxWX: elevation above the base plane, in cm, that the elevation color map treats as zero
+	void setSeaLevel(double newSeaLevel); // ARSandboxWX
+	unsigned int waterStepInterval; // ARSandboxWX: the largest stable step size is measured on every this-many-th simulation step of a frame; 1 is stock behavior
+	float waterStepSafety; // ARSandboxWX: factor applied to the measured step size for the steps that reuse it
+	mutable int waterCompare[2]; // ARSandboxWX: pending request to compare a stepping policy (interval, safety in percent) with stock stepping; interval 0 if none
+	GLfloat advanceWater(GLfloat totalTimeStep,unsigned int maxSteps,unsigned int interval,float safety,unsigned int& numSteps,GLContextData& contextData,TextureTracker& textureTracker) const; // ARSandboxWX: runs simulation steps until the given time has been simulated or the step limit is reached; returns the time left over
+	void compareWaterStepping(unsigned int interval,float safety,GLContextData& contextData,TextureTracker& textureTracker) const; // ARSandboxWX: runs the same rain-and-settle scenario with stock stepping and with the given policy, from the same dry start, and prints how the results differ
+	std::vector<std::string> topoColormaps; // ARSandboxWX: elevation color map files the colormap command steps through in topography mode
+	int topoColormap; // ARSandboxWX: index of the current one
+	void setTopoColormap(int newIndex); // ARSandboxWX
+	std::string defaultsFileName; // ARSandboxWX: file holding the settings the user saved as defaults
+	bool haveSavedDefaults; // ARSandboxWX: whether that file exists
+	int defaultWaterStyle,factoryWaterStyle; // ARSandboxWX: topography settings Reset returns to, and the configured ones
 	double defaultSeaLevel,factorySeaLevel;
 	int defaultTopoColormap;
-	std::string defaultsMessage; // Met Sandbox: result of the last save or restore, for the control panel
-	bool waterStats; // Met Sandbox: whether to time the water simulation and print a summary every second
-	int waterStyle; // Met Sandbox: which liquid the water is drawn as: 0 stock, 1 blue, 2 ocean, 3 lava, 4 toxic
-	void setWaterStyle(int newWaterStyle); // Met Sandbox
-	double maxPipeWaterTime; // Met Sandbox: longest time rain or draining stays on without a new command, in s
-	double colorMapScale; // Met Sandbox: scale factor from cm to scene units, to rescale a height color map loaded while running
-	bool colorMapPlaneSet; // Met Sandbox: whether height color maps use an explicit mapping plane instead of the base plane
-	Plane colorMapPlane; // Met Sandbox: that mapping plane
-	Met::MetMode* metMode; // Met Sandbox: the meteorology mode
-	Met::SyntheticFrameSource* syntheticSource; // Met Sandbox: the synthetic camera, if one is used
-	Threads::Mutex recordMutex; // Met Sandbox: protects the recording state
-	IO::FilePtr recordFile; // Met Sandbox: depth file being recorded
-	Kinect::DepthFrameWriter* recordWriter; // Met Sandbox: writer for the depth file being recorded; null if not recording
-	double recordFirstTimeStamp; // Met Sandbox: time stamp of the first recorded frame
-	unsigned int recordNumFrames; // Met Sandbox: number of frames recorded so far
+	std::string defaultsMessage; // ARSandboxWX: result of the last save or restore, for the control panel
+	bool waterStats; // ARSandboxWX: whether to time the water simulation and print a summary every second
+	int waterStyle; // ARSandboxWX: which liquid the water is drawn as: 0 stock, 1 blue, 2 ocean, 3 lava, 4 toxic
+	void setWaterStyle(int newWaterStyle); // ARSandboxWX
+	double maxPipeWaterTime; // ARSandboxWX: longest time rain or draining stays on without a new command, in s
+	double colorMapScale; // ARSandboxWX: scale factor from cm to scene units, to rescale a height color map loaded while running
+	bool colorMapPlaneSet; // ARSandboxWX: whether height color maps use an explicit mapping plane instead of the base plane
+	Plane colorMapPlane; // ARSandboxWX: that mapping plane
+	Met::MetMode* metMode; // ARSandboxWX: the meteorology mode
+	Met::SyntheticFrameSource* syntheticSource; // ARSandboxWX: the synthetic camera, if one is used
+	Threads::Mutex recordMutex; // ARSandboxWX: protects the recording state
+	IO::FilePtr recordFile; // ARSandboxWX: depth file being recorded
+	Kinect::DepthFrameWriter* recordWriter; // ARSandboxWX: writer for the depth file being recorded; null if not recording
+	double recordFirstTimeStamp; // ARSandboxWX: time stamp of the first recorded frame
+	unsigned int recordNumFrames; // ARSandboxWX: number of frames recorded so far
 	
 	/* Private methods: */
 	void rawDepthFrameDispatcher(const Kinect::FrameBuffer& frameBuffer); // Callback receiving raw depth frames from the Kinect camera; forwards them to the frame filter and rain maker objects
@@ -311,12 +311,12 @@ class Sandbox:public Vrui::Application,public GLObject
 	void waterAbsorptionApplyCallback(Misc::CallbackData* cbData);
 	GLMotif::PopupMenu* createMainMenu(void);
 	GLMotif::PopupWindow* createWaterControlDialog(void);
-	void startRecording(const std::string& prefix); // Met Sandbox: starts recording raw depth frames to <prefix>.depth, with a <prefix>.color stub
-	void stopRecording(void); // Met Sandbox
-	void setPipeWater(int which,bool on,double seconds); // Met Sandbox: starts or stops rain (0) or draining (1) over the whole box, as the stock Manage Water tool does, for at most the given time
-	void updateExtraStatus(void); // Met Sandbox: hands the state the meteorology mode does not know about to its status file
-	void notice(const std::string& text); // Met Sandbox: shows a short notice on the sand, in either mode
-	bool metCommand(const std::vector<std::string>& tokens); // Met Sandbox: executes a control command that is not one of the stock ones; returns false if it is not recognized
+	void startRecording(const std::string& prefix); // ARSandboxWX: starts recording raw depth frames to <prefix>.depth, with a <prefix>.color stub
+	void stopRecording(void); // ARSandboxWX
+	void setPipeWater(int which,bool on,double seconds); // ARSandboxWX: starts or stops rain (0) or draining (1) over the whole box, as the stock Manage Water tool does, for at most the given time
+	void updateExtraStatus(void); // ARSandboxWX: hands the state the meteorology mode does not know about to its status file
+	void notice(const std::string& text); // ARSandboxWX: shows a short notice on the sand, in either mode
+	bool metCommand(const std::vector<std::string>& tokens); // ARSandboxWX: executes a control command that is not one of the stock ones; returns false if it is not recognized
 	
 	/* Constructors and destructors: */
 	public:

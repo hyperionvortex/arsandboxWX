@@ -16,7 +16,7 @@ low-y side of the camera's view), which puts east on their right.
 
 Needs numpy and scipy.
 
-Copyright (c) 2026 Met Sandbox contributors. Part of the Met Sandbox,
+Copyright (c) 2026 ARSandboxWX contributors. Part of ARSandboxWX,
 free software under the GNU General Public License version 2 or later.
 """
 import argparse

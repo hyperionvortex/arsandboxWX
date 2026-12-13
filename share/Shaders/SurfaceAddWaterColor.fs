@@ -3,7 +3,7 @@ SurfaceAddWaterColor - Shader fragment to modify the base color of a
 surface if the current fragment is under water.
 Copyright (c) 2012-2025 Oliver Kreylos
 
-Modified in 2026 for the Met Sandbox fork: a choice of liquids.
+Modified in 2026 for the ARSandboxWX fork: a choice of liquids.
 See docs/met/CHANGELOG.md.
 
 This file is part of the Augmented Reality Sandbox (SARndbox).
@@ -149,7 +149,7 @@ uniform sampler2DRect quantitySampler;
 uniform vec2 waterCellSize;
 uniform float waterOpacity;
 uniform float waterAnimationTime;
-uniform float waterStyle; // Met Sandbox: which liquid to draw: 0 stock water, 1 plain blue, 2 ocean, 3 lava, 4 toxic
+uniform float waterStyle; // ARSandboxWX: which liquid to draw: 0 stock water, 1 plain blue, 2 ocean, 3 lava, 4 toxic
 
 varying vec2 waterTexCoord; // Texture coordinate for water level texture
 
@@ -209,7 +209,7 @@ void addWaterColor(in vec2 fragCoord,inout vec4 baseColor)
 		                       2.0*waterCellSize.x*waterCellSize.y));
 		float colorW=pow(dot(wn,normalize(vec3(0.075,0.075,1.0))),100.0)*1.0-0.0;
 		
-		/* Met Sandbox: the liquid is chosen while running. Water, lava, and blue are the three stock variants, of which upstream leaves two commented out; ocean and toxic are new: */
+		/* ARSandboxWX: the liquid is chosen while running. Water, lava, and blue are the three stock variants, of which upstream leaves two commented out; ocean and toxic are new: */
 		vec4 waterColor=vec4(colorW,colorW,1.0,1.0); // Water
 		if(waterStyle>3.5)
 			waterColor=vec4(0.15+0.75*colorW*colorW,0.55+0.45*colorW,0.05,1.0); // Toxic: green, glinting yellow

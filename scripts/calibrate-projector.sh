@@ -11,7 +11,7 @@
 # Close the window, or press Esc, when done. The result is written to
 # etc/ProjectorMatrix.dat. The steps are in docs/met/CALIBRATION.md.
 #
-# Copyright (c) 2026 Met Sandbox contributors. Part of the Met Sandbox,
+# Copyright (c) 2026 ARSandboxWX contributors. Part of ARSandboxWX,
 # free software under the GNU General Public License version 2 or later.
 
 cd "$(dirname "$0")/.." || exit 1

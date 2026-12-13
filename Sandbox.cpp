@@ -2,7 +2,7 @@
 Sandbox - Vrui application to drive an augmented reality sandbox.
 Copyright (c) 2012-2025 Oliver Kreylos
 
-Modified in 2026 for the Met Sandbox fork: meteorology mode hooks, extra
+Modified in 2026 for the ARSandboxWX fork: meteorology mode hooks, extra
 control pipe commands, a status file, water and elevation color options,
 notices on the sand.
 See docs/met/CHANGELOG.md.
@@ -128,7 +128,7 @@ Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA 02111-1307 USA
 // #include <Realtime/Time.h>
 
 namespace {
-const char* const waterStyleNames[5]={"stock","blue","ocean","lava","toxic"}; // Met Sandbox
+const char* const waterStyleNames[5]={"stock","blue","ocean","lava","toxic"}; // ARSandboxWX
 }
 
 /**********************************
@@ -253,7 +253,7 @@ void Sandbox::rawDepthFrameDispatcher(const Kinect::FrameBuffer& frameBuffer)
 	if(frameFilter!=0&&!pauseUpdates)
 		frameFilter->receiveRawFrame(frameBuffer);
 	
-	/* Met Sandbox: write the raw frame to the recording, if there is one: */
+	/* ARSandboxWX: write the raw frame to the recording, if there is one: */
 	if(recordWriter!=0)
 		{
 		Threads::Mutex::Lock recordLock(recordMutex);
@@ -276,7 +276,7 @@ void Sandbox::receiveFilteredFrame(const Kinect::FrameBuffer& frameBuffer)
 	/* Put the new frame into the frame input buffer: */
 	filteredFrames.postNewValue(frameBuffer);
 	
-	/* Met Sandbox: hand the frame to the meteorology mode as well: */
+	/* ARSandboxWX: hand the frame to the meteorology mode as well: */
 	if(metMode!=0)
 		metMode->receiveFilteredFrame(frameBuffer);
 	
@@ -351,7 +351,7 @@ void Sandbox::renderRainDisk(const Point& center,Scalar radius,GLfloat strength)
 
 void Sandbox::addWater(GLContextData& contextData) const
 	{
-	/* Check if the most recent rain object list is not empty; Met Sandbox: hands make no rain in meteorology mode, where the water is not shown: */
+	/* Check if the most recent rain object list is not empty; ARSandboxWX: hands make no rain in meteorology mode, where the water is not shown: */
 	if(handExtractor!=0&&!handExtractor->getLockedExtractedHands().empty()&&!(metMode!=0&&metMode->isActive()))
 		{
 		/* Render all rain objects into the water table: */
@@ -819,9 +819,9 @@ Sandbox::Sandbox(int& argc,char**& argv)
 	/* Process command line parameters: */
 	bool printHelp=false;
 	const char* frameFilePrefix=0;
-	const char* syntheticField=0; // Met Sandbox
-	bool startInMetMode=false; // Met Sandbox
-	bool sandboxLayoutGiven=false; // Met Sandbox
+	const char* syntheticField=0; // ARSandboxWX
+	bool startInMetMode=false; // ARSandboxWX
+	bool sandboxLayoutGiven=false; // ARSandboxWX
 	const char* kinectServerName=0;
 	bool useRemoteServer=false;
 	int remoteServerPortId=26000;
@@ -869,7 +869,7 @@ Sandbox::Sandbox(int& argc,char**& argv)
 				{
 				++i;
 				sandboxLayoutFileName=argv[i];
-				sandboxLayoutGiven=true; // Met Sandbox
+				sandboxLayoutGiven=true; // ARSandboxWX
 				}
 			else if(strcasecmp(argv[i]+1,"er")==0)
 				{
@@ -1041,9 +1041,9 @@ Sandbox::Sandbox(int& argc,char**& argv)
 				++i;
 				controlPipeName=argv[i];
 				}
-			else if(strcasecmp(argv[i]+1,"met")==0) // Met Sandbox
+			else if(strcasecmp(argv[i]+1,"met")==0) // ARSandboxWX
 				startInMetMode=true;
-			else if(strcasecmp(argv[i]+1,"synth")==0) // Met Sandbox
+			else if(strcasecmp(argv[i]+1,"synth")==0) // ARSandboxWX
 				{
 				++i;
 				syntheticField=argv[i];
@@ -1059,7 +1059,7 @@ Sandbox::Sandbox(int& argc,char**& argv)
 	
 	if(syntheticField!=0)
 		{
-		/* Met Sandbox: use a synthetic camera looking at an analytic sand surface, with its matching box layout unless one was given: */
+		/* ARSandboxWX: use a synthetic camera looking at an analytic sand surface, with its matching box layout unless one was given: */
 		camera=syntheticSource=new Met::SyntheticFrameSource(syntheticField);
 		if(!sandboxLayoutGiven)
 			{
@@ -1222,7 +1222,7 @@ Sandbox::Sandbox(int& argc,char**& argv)
 		boxSize=Math::max(boxSize,Geometry::dist(center,basePlaneCorners[i]));
 	}
 	
-	/* Met Sandbox: create the meteorology mode: */
+	/* ARSandboxWX: create the meteorology mode: */
 	metMode=new Met::MetMode(sandboxConfigFile.getSection("/SARndbox/Met"),CONFIG_CONFIGDIR,depthImageRenderer,boxTransform,basePlaneCorners);
 	for(int i=0;i<2;++i)
 		{
@@ -1231,7 +1231,7 @@ Sandbox::Sandbox(int& argc,char**& argv)
 		pipeWaterEnd[i]=0.0;
 		}
 	{
-	/* Met Sandbox: the liquid the water starts as: */
+	/* ARSandboxWX: the liquid the water starts as: */
 	{
 	std::vector<std::string> defaultTopoColormaps;
 	defaultTopoColormaps.push_back(CONFIG_DEFAULTHEIGHTCOLORMAPFILENAME);
@@ -1249,7 +1249,7 @@ Sandbox::Sandbox(int& argc,char**& argv)
 			waterStyle=i;
 	}
 	{
-	/* Met Sandbox: settings saved from the control panel go on top of the configured ones. They live in the user's own configuration folder, so they survive a software update: */
+	/* ARSandboxWX: settings saved from the control panel go on top of the configured ones. They live in the user's own configuration folder, so they survive a software update: */
 	const char* overrideName=getenv("MET_SANDBOX_DEFAULTS");
 	const char* configHome=getenv("XDG_CONFIG_HOME");
 	const char* home=getenv("HOME");
@@ -1363,7 +1363,7 @@ Sandbox::Sandbox(int& argc,char**& argv)
 				rsIt->elevationColorMap->calcTexturePlane(depthImageRenderer);
 			}
 		
-		/* Met Sandbox: remember the mapping for height color maps loaded later: */
+		/* ARSandboxWX: remember the mapping for height color maps loaded later: */
 		colorMapScale=sf;
 		colorMapPlaneSet=haveHeightMapPlane;
 		colorMapPlane=heightMapPlane;
@@ -1373,10 +1373,10 @@ Sandbox::Sandbox(int& argc,char**& argv)
 		rsIt->surfaceRenderer->setDrawContourLines(rsIt->useContourLines);
 		rsIt->surfaceRenderer->setContourLineDistance(rsIt->contourLineSpacing);
 		rsIt->surfaceRenderer->setElevationColorMap(rsIt->elevationColorMap);
-		rsIt->surfaceRenderer->setWaterStyle(waterStyle); // Met Sandbox
+		rsIt->surfaceRenderer->setWaterStyle(waterStyle); // ARSandboxWX
 		if(defaultTopoColormap!=0&&rsIt->elevationColorMap!=0)
 			{
-			/* Met Sandbox: start with the saved elevation color map: */
+			/* ARSandboxWX: start with the saved elevation color map: */
 			try
 				{
 				rsIt->elevationColorMap->load(topoColormaps[size_t(defaultTopoColormap)].c_str());
@@ -1390,7 +1390,7 @@ Sandbox::Sandbox(int& argc,char**& argv)
 			}
 		if(!haveHeightMapPlane&&rsIt->elevationColorMap!=0&&seaLevel!=0.0)
 			{
-			/* Met Sandbox: start with the configured sea level, unless a height map plane was given explicitly: */
+			/* ARSandboxWX: start with the configured sea level, unless a height map plane was given explicitly: */
 			colorMapPlane=Plane(depthImageRenderer->getBasePlane().getNormal(),depthImageRenderer->getBasePlane().getOffset()+seaLevel*colorMapScale);
 			colorMapPlaneSet=true;
 			rsIt->elevationColorMap->calcTexturePlane(colorMapPlane);
@@ -1461,8 +1461,8 @@ Sandbox::~Sandbox(void)
 	delete frameFilter;
 	
 	/* Delete helper objects: */
-	stopRecording(); // Met Sandbox
-	delete metMode; // Met Sandbox
+	stopRecording(); // ARSandboxWX
+	delete metMode; // ARSandboxWX
 	delete handExtractor;
 	delete propertyGridCreator;
 	delete waterTable;
@@ -1582,7 +1582,7 @@ void Sandbox::frame(void)
 		ssize_t readResult=read(controlPipeFd,commandBuffer,sizeof(commandBuffer)-1);
 		if(readResult>0)
 			{
-			/* Met Sandbox: keep an incomplete last line for the next read, so a command split across two reads is not mis-parsed: */
+			/* ARSandboxWX: keep an incomplete last line for the next read, so a command split across two reads is not mis-parsed: */
 			controlPipeBuffer.append(commandBuffer,size_t(readResult));
 			std::string::size_type lastNewline=controlPipeBuffer.rfind('\n');
 			std::string completeLines=lastNewline==std::string::npos?std::string():controlPipeBuffer.substr(0,lastNewline+1);
@@ -1751,7 +1751,7 @@ void Sandbox::frame(void)
 									{
 									rsIt->elevationColorMap->load(tokens[1].c_str());
 									
-									/* Met Sandbox: the new map may cover a different elevation range, so redo the scaling and the mapping plane as at start-up: */
+									/* ARSandboxWX: the new map may cover a different elevation range, so redo the scaling and the mapping plane as at start-up: */
 									rsIt->elevationColorMap->setScalarRange(rsIt->elevationColorMap->getScalarRangeMin()*colorMapScale,rsIt->elevationColorMap->getScalarRangeMax()*colorMapScale);
 									if(colorMapPlaneSet)
 										rsIt->elevationColorMap->calcTexturePlane(colorMapPlane);
@@ -1783,7 +1783,7 @@ void Sandbox::frame(void)
 							if(rsIt->elevationColorMap!=0)
 								rsIt->elevationColorMap->calcTexturePlane(heightMapPlane);
 						
-						/* Met Sandbox: keep the plane for height color maps loaded later: */
+						/* ARSandboxWX: keep the plane for height color maps loaded later: */
 						colorMapPlaneSet=true;
 						colorMapPlane=heightMapPlane;
 						}
@@ -1888,14 +1888,14 @@ void Sandbox::frame(void)
 					else
 						std::cerr<<"Wrong number of arguments for dippingBedThickness control pipe command"<<std::endl;
 					}
-				else if(!metCommand(tokens)) // Met Sandbox
+				else if(!metCommand(tokens)) // ARSandboxWX
 					std::cerr<<"Unrecognized control pipe command "<<tokens[0]<<std::endl;
 				}
 			}
 		}
 	
-	/* Met Sandbox: let the meteorology mode advance its state: */
-	/* Met Sandbox: rain and draining started from the control pipe switch themselves off, so a front end that dies cannot flood the box: */
+	/* ARSandboxWX: let the meteorology mode advance its state: */
+	/* ARSandboxWX: rain and draining started from the control pipe switch themselves off, so a front end that dies cannot flood the box: */
 	for(int i=0;i<2;++i)
 		if(pipeWater[i]&&Vrui::getApplicationTime()>=pipeWaterEnd[i])
 			{
@@ -2218,7 +2218,7 @@ bool Sandbox::metCommand(const std::vector<std::string>& tokens)
 			std::string tempName=defaultsFileName+".tmp";
 			{
 			std::ofstream file(tempName.c_str());
-			file<<"# Met Sandbox settings saved as defaults from the control panel."<<std::endl;
+			file<<"# ARSandboxWX settings saved as defaults from the control panel."<<std::endl;
 			file<<"# Delete this file, or use Restore original defaults, to go back to SARndbox.cfg."<<std::endl;
 			metMode->writeDefaults(file);
 			file<<"waterColor "<<waterStyleNames[waterStyle]<<std::endl;
@@ -2476,12 +2476,12 @@ void Sandbox::display(GLContextData& contextData) const
 		
 		if(waterCompare[0]>0)
 			{
-			/* Met Sandbox: run a requested comparison of stepping policies before this frame's own steps: */
+			/* ARSandboxWX: run a requested comparison of stepping policies before this frame's own steps: */
 			compareWaterStepping((unsigned int)(waterCompare[0]),float(waterCompare[1])*0.01f,contextData,textureTracker);
 			waterCompare[0]=0;
 			}
 		
-		/* Met Sandbox: optional timing of the simulation, switched with the waterStats command. Waiting for the graphics card to finish before and after is what makes the time meaningful, and also slows the frame, so it is off by default: */
+		/* ARSandboxWX: optional timing of the simulation, switched with the waterStats command. Waiting for the graphics card to finish before and after is what makes the time meaningful, and also slows the frame, so it is off by default: */
 		static double statsStart=0.0,statsMs=0.0,statsSimulated=0.0,statsWanted=0.0;
 		static unsigned int statsFrames=0,statsSteps=0,statsBehind=0;
 		Realtime::TimePointMonotonic statsTimer;
@@ -2745,7 +2745,7 @@ void Sandbox::display(GLContextData& contextData) const
 			{
 			if(metMode!=0&&metMode->isActive())
 				{
-				/* Met Sandbox: draw the meteorology mode instead of the topography: */
+				/* ARSandboxWX: draw the meteorology mode instead of the topography: */
 				PTransform projectionModelview=projection;
 				projectionModelview*=ds.modelviewNavigational;
 				metMode->render(projectionModelview,contextData,textureTracker);
@@ -2774,7 +2774,7 @@ void Sandbox::display(GLContextData& contextData) const
 		
 		if(metMode!=0&&!metMode->isActive())
 			{
-			/* Met Sandbox: the notice of the last change, over the topography: */
+			/* ARSandboxWX: the notice of the last change, over the topography: */
 			PTransform projectionModelview=projection;
 			projectionModelview*=ds.modelviewNavigational;
 			metMode->renderBanner(projectionModelview);

@@ -1,5 +1,5 @@
-# Runs the Met Sandbox tests that need no GPU, camera, or Vrui.
-name: Met Sandbox tests
+# Runs the ARSandboxWX tests that need no GPU, camera, or Vrui.
+name: ARSandboxWX tests
 on: [push, pull_request]
 jobs:
   tests:

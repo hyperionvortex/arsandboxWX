@@ -1,4 +1,4 @@
-# Met Sandbox
+# ARSandboxWX
 
 A fork of Oliver Kreylos's Augmented Reality Sandbox (SARndbox 5.1) that
 adds a meteorology mode. The sand is read as a 500 hPa height field or a
@@ -191,7 +191,7 @@ slower than an RTX 3060.
   Changing latitude, hemisphere, or friction recomputes only the barbs.
 - **Stock code is nearly untouched.** Changes to stock files are confined
   to `Sandbox.cpp`, `Sandbox.h`, the makefile, and `SARndbox.cfg`, and
-  every one is marked `Met Sandbox`. With meteorology mode off, the
+  every one is marked `ARSandboxWX`. With meteorology mode off, the
   topography path runs as the stock code does.
 
 ### Wind balance

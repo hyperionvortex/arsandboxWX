@@ -16,3 +16,4 @@ deps/
 Met/tests/TestMetFields
 Met/tests/TestChallenge
 Met/tests/ScoreTarget
+__pycache__/

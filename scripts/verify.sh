@@ -1,5 +1,5 @@
 #!/bin/bash
-# Met Sandbox check: is this machine ready to run the sandbox?
+# ARSandboxWX check: is this machine ready to run the sandbox?
 #
 #   scripts/verify.sh [--no-render]
 #
@@ -8,7 +8,7 @@
 # network. With --no-render it skips the check that opens a window.
 # Exit status is the number of FAILs.
 #
-# Copyright (c) 2026 Met Sandbox contributors. Part of the Met Sandbox,
+# Copyright (c) 2026 ARSandboxWX contributors. Part of ARSandboxWX,
 # free software under the GNU General Public License version 2 or later.
 
 here="$(cd "$(dirname "$0")/.." && pwd)"
@@ -21,7 +21,7 @@ pass() { echo "PASS  $*"; }
 fail() { echo "FAIL  $*"; fails=$((fails + 1)); }
 note() { echo "NOTE  $*"; }
 
-echo "Met Sandbox check, $(date '+%Y-%m-%d %H:%M')"
+echo "ARSandboxWX check, $(date '+%Y-%m-%d %H:%M')"
 echo
 
 # --- System

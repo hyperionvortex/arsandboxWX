@@ -1,4 +1,4 @@
-# Met Sandbox macro pad layout.
+# ARSandboxWX macro pad layout.
 #
 # For a pad with 15 picture keys (3 rows of 5) and 3 plain buttons.
 # The pad shows one page of pictures at a time: the "met" page while the

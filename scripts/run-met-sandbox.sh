@@ -1,5 +1,5 @@
 #!/bin/bash
-# Starts the Met Sandbox with its control pipe and status file in place,
+# Starts ARSandboxWX with its control pipe and status file in place,
 # where the keypad daemon and the control panel expect them.
 #
 # Usage: run-met-sandbox.sh [--projector[=OUTPUT]] [SARndbox options...]

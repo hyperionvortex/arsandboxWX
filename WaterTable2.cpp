@@ -4,7 +4,7 @@ improved water flow simulation based on Saint-Venant system of partial
 differenctial equations.
 Copyright (c) 2012-2025 Oliver Kreylos
 
-Modified in 2026 for the Met Sandbox fork: an option to measure the stable
+Modified in 2026 for the ARSandboxWX fork: an option to measure the stable
 step size less often.
 See docs/met/CHANGELOG.md.
 
@@ -1216,7 +1216,7 @@ void WaterTable2::readSnowTexture(GLContextData& contextData,TextureTracker& tex
 
 void WaterTable2::setQuantities(const GLfloat* quantities,GLContextData& contextData,TextureTracker& textureTracker) const
 	{
-	/* Met Sandbox: upload straight into the current conserved quantities texture: */
+	/* ARSandboxWX: upload straight into the current conserved quantities texture: */
 	DataItem* dataItem=contextData.retrieveDataItem<DataItem>(this);
 	textureTracker.reset();
 	textureTracker.bindTexture(GL_TEXTURE_RECTANGLE_ARB,dataItem->quantity.textureObjects[dataItem->quantity.current]);

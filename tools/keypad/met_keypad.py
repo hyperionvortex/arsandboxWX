@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-# Met Sandbox keypad daemon.
-# Copyright (c) 2026 Met Sandbox contributors
+# ARSandboxWX keypad daemon.
+# Copyright (c) 2026 ARSandboxWX contributors
 #
-# This file is part of the Met Sandbox, a fork of the Augmented Reality
+# This file is part of ARSandboxWX, a fork of the Augmented Reality
 # Sandbox (SARndbox) by Oliver Kreylos, and is distributed under the terms
 # of the GNU General Public License, version 2 or (at your option) any
 # later version. It comes WITHOUT ANY WARRANTY. See COPYING.

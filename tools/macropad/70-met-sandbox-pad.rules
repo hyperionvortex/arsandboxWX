@@ -1,4 +1,4 @@
-# Met Sandbox: lets the logged-in user, and members of the input group,
+# ARSandboxWX: lets the logged-in user, and members of the input group,
 # open a Stream Dock M18 macro pad (USB ID 5548:1000).
 #
 #   sudo install -m 644 tools/macropad/70-met-sandbox-pad.rules /etc/udev/rules.d/

@@ -1,4 +1,4 @@
-# Installing the Met Sandbox
+# Installing ARSandboxWX
 
 The same steps as the README, in the same order, with what you should
 see after each one and what to do if you see something else.

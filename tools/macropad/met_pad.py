@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-# Met Sandbox macro pad daemon.
-# Copyright (c) 2026 Met Sandbox contributors
+# ARSandboxWX macro pad daemon.
+# Copyright (c) 2026 ARSandboxWX contributors
 #
-# This file is part of the Met Sandbox, a fork of the Augmented Reality
+# This file is part of ARSandboxWX, a fork of the Augmented Reality
 # Sandbox (SARndbox) by Oliver Kreylos, and is distributed under the terms
 # of the GNU General Public License, version 2 or (at your option) any
 # later version. It comes WITHOUT ANY WARRANTY. See COPYING.
@@ -345,7 +345,7 @@ def test_pad(args):
 
 def main():
     run = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "met-sandbox")
-    parser = argparse.ArgumentParser(description="Met Sandbox macro pad daemon")
+    parser = argparse.ArgumentParser(description="ARSandboxWX macro pad daemon")
     parser.add_argument("--layout", default=os.path.join(HERE, "layout.txt"))
     parser.add_argument("--icons", default=os.path.join(ROOT, "etc", "Met", "PadIcons"))
     parser.add_argument("--pipe", default=os.path.join(run, "control"))

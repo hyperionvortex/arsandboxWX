@@ -2,7 +2,7 @@
 # Makefile for the Augmented Reality Sandbox.
 # Copyright (c) 2012-2026 Oliver Kreylos
 #
-# Modified in 2026 for the Met Sandbox fork: builds the Met sources and installs
+# Modified in 2026 for the ARSandboxWX fork: builds the Met sources and installs
 # the Met shaders, colormaps and targets; Vrui 14.1 by default.
 # See docs/met/CHANGELOG.md.
 #
@@ -96,7 +96,7 @@ EXECUTABLES += $(EXEDIR)/CalibrateProjector \
                $(EXEDIR)/SARndbox \
                $(EXEDIR)/SARndboxClient
 
-# Met Sandbox additions:
+# ARSandboxWX additions:
 EXECUTABLES += $(EXEDIR)/MakeSyntheticFrames \
                $(EXEDIR)/GrabDepthFrames
 
@@ -234,7 +234,7 @@ $(EXEDIR)/SARndboxClient: $(SARNDBOXCLIENT_SOURCES:%.cpp=$(OBJDIR)/%.o)
 SARndboxClient: $(EXEDIR)/SARndboxClient
 
 #
-# Met Sandbox: utility to write synthetic 3D video files for testing:
+# ARSandboxWX: utility to write synthetic 3D video files for testing:
 #
 
 MAKESYNTHETICFRAMES_SOURCES = Met/MakeSyntheticFrames.cpp

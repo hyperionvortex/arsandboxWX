@@ -1,4 +1,4 @@
-# Builds and runs the Met Sandbox unit tests. These need only a C++
+# Builds and runs the ARSandboxWX unit tests. These need only a C++
 # compiler: no Vrui, GPU, or camera.
 
 CXX ?= g++

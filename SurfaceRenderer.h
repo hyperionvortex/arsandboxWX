@@ -3,7 +3,7 @@ SurfaceRenderer - Class to render a surface defined by a regular grid in
 depth image space.
 Copyright (c) 2012-2023 Oliver Kreylos
 
-Modified in 2026 for the Met Sandbox fork: access to the elevation color
+Modified in 2026 for the ARSandboxWX fork: access to the elevation color
 map for switching it while running.
 See docs/met/CHANGELOG.md.
 
@@ -105,7 +105,7 @@ class SurfaceRenderer:public GLObject
 	
 	unsigned int surfaceSettingsVersion; // Version number of surface settings to invalidate surface rendering shader on changes
 	double animationTime; // Time value for water animation
-	GLfloat waterStyle; // Met Sandbox: which liquid the water is drawn as; see SurfaceAddWaterColor.fs
+	GLfloat waterStyle; // ARSandboxWX: which liquid the water is drawn as; see SurfaceAddWaterColor.fs
 	
 	/* Private methods: */
 	void shaderSourceFileChanged(const IO::FileMonitor::Event& event); // Callback called when one of the external shader source files is changed
@@ -134,7 +134,7 @@ class SurfaceRenderer:public GLObject
 	void setAdvectWaterTexture(bool newAdvectWaterTexture); // Sets the water texture coordinate advection flag
 	void setWaterOpacity(GLfloat newWaterOpacity); // Sets the water opacity factor
 	void setAnimationTime(double newAnimationTime); // Sets the time for water animation in seconds
-	void setWaterStyle(int newWaterStyle) // Met Sandbox: sets which liquid the water is drawn as
+	void setWaterStyle(int newWaterStyle) // ARSandboxWX: sets which liquid the water is drawn as
 		{
 		waterStyle=GLfloat(newWaterStyle);
 		}

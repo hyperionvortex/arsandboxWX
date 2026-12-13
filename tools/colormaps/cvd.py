@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Color-vision check for Met Sandbox colormaps.
+"""Color-vision check for ARSandboxWX colormaps.
 
 Simulates the three common color-vision deficiencies and rejects a
 colormap whose two ends, or whose center and either end, become hard to
@@ -16,7 +16,7 @@ Method:
 
 This is a simulation, not a test with viewers.
 
-Copyright (c) 2026 Met Sandbox contributors. Part of the Met Sandbox,
+Copyright (c) 2026 ARSandboxWX contributors. Part of ARSandboxWX,
 free software under the GNU General Public License version 2 or later.
 """
 import math

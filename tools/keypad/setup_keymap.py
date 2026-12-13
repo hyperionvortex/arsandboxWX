@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-# Met Sandbox key map setup.
-# Copyright (c) 2026 Met Sandbox contributors
+# ARSandboxWX key map setup.
+# Copyright (c) 2026 ARSandboxWX contributors
 #
-# This file is part of the Met Sandbox, a fork of the Augmented Reality
+# This file is part of ARSandboxWX, a fork of the Augmented Reality
 # Sandbox (SARndbox) by Oliver Kreylos, and is distributed under the terms
 # of the GNU General Public License, version 2 or (at your option) any
 # later version. It comes WITHOUT ANY WARRANTY. See COPYING.
-"""Sets up a keypad or macro pad for the Met Sandbox.
+"""Sets up a keypad or macro pad for ARSandboxWX.
 
 Asks you to press a key on the pad, then goes through the sandbox's
 functions one at a time ("press the key for Coriolis"). You press the key
@@ -102,7 +102,7 @@ class KeyAssignments:
     def text(self):
         """The key map file's contents."""
         lines = [
-            "# Met Sandbox key map, written by setup_keymap.py.",
+            "# ARSandboxWX key map, written by setup_keymap.py.",
             "#",
             "# Each key line is",
             "#   key code | command | label for majors | label for intro classes | color group | options",

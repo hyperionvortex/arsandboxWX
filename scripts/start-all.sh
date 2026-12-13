@@ -8,7 +8,7 @@
 # The sandbox's options come from ~/.config/met-sandbox/start-options
 # (one line, default "-met -uhm"; use "-uhm" to start in topography mode).
 #
-# Copyright (c) 2026 Met Sandbox contributors. Part of the Met Sandbox,
+# Copyright (c) 2026 ARSandboxWX contributors. Part of ARSandboxWX,
 # free software under the GNU General Public License version 2 or later.
 
 here="$(cd "$(dirname "$0")/.." && pwd)"

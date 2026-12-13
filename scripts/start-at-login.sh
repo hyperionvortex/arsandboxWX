@@ -9,7 +9,7 @@
 # "Login Window" settings. Works on any desktop that follows the usual
 # autostart convention (MATE, Xfce, Cinnamon).
 #
-# Copyright (c) 2026 Met Sandbox contributors. Part of the Met Sandbox,
+# Copyright (c) 2026 ARSandboxWX contributors. Part of ARSandboxWX,
 # free software under the GNU General Public License version 2 or later.
 
 here="$(cd "$(dirname "$0")/.." && pwd)"
@@ -20,7 +20,7 @@ case "$1" in
 		cat > "$entry" <<ENTRY
 [Desktop Entry]
 Type=Application
-Name=Met Sandbox
+Name=ARSandboxWX
 Comment=Starts the sandbox on the projector
 Exec=$here/scripts/start-all.sh
 X-GNOME-Autostart-Delay=10

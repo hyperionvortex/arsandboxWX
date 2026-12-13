@@ -1,4 +1,4 @@
-# Met Sandbox
+# ARSandboxWX
 
 An Augmented Reality Sandbox that also teaches meteorology. Shape the
 sand and it becomes a weather map: the sand's height is a pressure-level
@@ -6,6 +6,9 @@ height (or sea-level pressure), and the projector draws contours, wind
 barbs or arrows, highs and lows, vorticity, convergence, and temperature
 advection on it as you dig. Topography mode, with water, lava and the
 rain gesture, works as it always has.
+
+The whole package is ARSandboxWX; "Met" in file and folder names marks
+the parts that belong to meteorology mode.
 
 This is a fork of Oliver Kreylos's
 [Augmented Reality Sandbox](https://github.com/vrui-vr/arsandbox) 5.1,

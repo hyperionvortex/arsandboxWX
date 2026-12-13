@@ -1,5 +1,5 @@
 #!/bin/bash
-# Met Sandbox installer.
+# ARSandboxWX installer.
 #
 # Builds everything inside this folder, for the account that runs it:
 # the Vrui toolkit and the Kinect package go under deps/, the sandbox is
@@ -33,7 +33,7 @@
 # delete the deps folder first. What each step does is described in
 # INSTALL.md, so it can also be done by hand.
 #
-# Copyright (c) 2026 Met Sandbox contributors. Part of the Met Sandbox,
+# Copyright (c) 2026 ARSandboxWX contributors. Part of ARSandboxWX,
 # free software under the GNU General Public License version 2 or later.
 
 set -e
@@ -211,7 +211,7 @@ else
 	fi
 fi
 
-step "Met Sandbox"
+step "ARSandboxWX"
 echo "   Building. Full output goes to deps/sandbox-build.log"
 if [ $dry = 0 ]; then
 	mkdir -p "$deps"

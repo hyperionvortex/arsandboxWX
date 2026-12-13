@@ -10,7 +10,7 @@
 # With an empty name, the first connected output that is not the primary
 # one is used. Sets PROJECTOR_OUTPUT, PROJECTOR_WIDTH, PROJECTOR_HEIGHT.
 #
-# Copyright (c) 2026 Met Sandbox contributors. Part of the Met Sandbox,
+# Copyright (c) 2026 ARSandboxWX contributors. Part of ARSandboxWX,
 # free software under the GNU General Public License version 2 or later.
 
 projector_config() {

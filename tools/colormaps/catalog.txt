@@ -1,4 +1,4 @@
-# Met Sandbox colormap catalog.
+# ARSandboxWX colormap catalog.
 #
 # One colormap per line:
 #   name | layer | source | license | status

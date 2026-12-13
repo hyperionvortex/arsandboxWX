@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makes a Met Sandbox challenge: a target file for the sandbox and
+"""Makes an ARSandboxWX challenge: a target file for the sandbox and
 printable maps for students.
 
 Run on a development machine with numpy and matplotlib (and, for GFS
@@ -40,7 +40,7 @@ ridges):
     make_target.py out/negative --lesson negative-tilt-trough
     make_target.py --lesson list
 
-Copyright (c) 2026 Met Sandbox contributors. Part of the Met Sandbox,
+Copyright (c) 2026 ARSandboxWX contributors. Part of ARSandboxWX,
 free software under the GNU General Public License version 2 or later.
 """
 import argparse
@@ -605,7 +605,7 @@ def make_target(args):
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(description="Makes a Met Sandbox challenge target file and printable maps.", epilog="See the top of this file for examples and the feature syntax.")
+    parser = argparse.ArgumentParser(description="Makes an ARSandboxWX challenge target file and printable maps.", epilog="See the top of this file for examples and the feature syntax.")
     parser.add_argument("prefix", nargs="?", help="output path without extension, for example targets/cutoff; with --lesson all, each lesson's name is added to it")
     parser.add_argument("--lesson", help="a ready-made lesson pattern by name, 'all' for every one, or 'list' to see them")
     parser.add_argument("--name", default="Challenge", help="title shown on the map and in the sandbox")

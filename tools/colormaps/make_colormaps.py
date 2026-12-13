@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exports the Met Sandbox colormaps listed in catalog.txt.
+"""Exports the ARSandboxWX colormaps listed in catalog.txt.
 
 Run on a development machine, from the repository root, with a Python
 that has matplotlib, cmocean, and cmasher:
@@ -19,7 +19,7 @@ Every map goes through the color-vision check in cvd.py first, and a map
 that fails is not written. The sandbox itself needs none of this: it
 reads only the exported files.
 
-Copyright (c) 2026 Met Sandbox contributors. Part of the Met Sandbox,
+Copyright (c) 2026 ARSandboxWX contributors. Part of ARSandboxWX,
 free software under the GNU General Public License version 2 or later.
 """
 import os

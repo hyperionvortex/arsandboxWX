@@ -3,7 +3,7 @@ SurfaceRenderer - Class to render a surface defined by a regular grid in
 depth image space.
 Copyright (c) 2012-2025 Oliver Kreylos
 
-Modified in 2026 for the Met Sandbox fork: access to the elevation color
+Modified in 2026 for the ARSandboxWX fork: access to the elevation color
 map for switching it while running.
 See docs/met/CHANGELOG.md.
 
@@ -468,7 +468,7 @@ void SurfaceRenderer::updateSinglePassSurfaceShader(const GLLightTracker& lt,Sur
 			shader.setUniformLocation("waterCellSize");
 			shader.setUniformLocation("waterOpacity");
 			shader.setUniformLocation("waterAnimationTime");
-			shader.setUniformLocation("waterStyle"); // Met Sandbox
+			shader.setUniformLocation("waterStyle"); // ARSandboxWX
 			}
 		shader.setUniformLocation("projectionModelviewDepthProjection");
 		}
@@ -899,7 +899,7 @@ void SurfaceRenderer::renderSinglePass(const SurfaceRenderer::Rect& viewport,con
 		
 		/* Upload the water animation time: */
 		dataItem->heightMapShader.uploadUniform(GLfloat(animationTime));
-		dataItem->heightMapShader.uploadUniform(waterStyle); // Met Sandbox
+		dataItem->heightMapShader.uploadUniform(waterStyle); // ARSandboxWX
 		}
 	
 	/* Upload the combined projection, modelview, and depth unprojection matrix: */
