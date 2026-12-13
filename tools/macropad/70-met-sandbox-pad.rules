@@ -1,0 +1,7 @@
+# Met Sandbox: lets the logged-in user, and members of the input group,
+# open a Stream Dock M18 macro pad (USB ID 5548:1000).
+#
+#   sudo install -m 644 tools/macropad/70-met-sandbox-pad.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload-rules
+#   sudo udevadm trigger --subsystem-match=hidraw
+KERNEL=="hidraw*", SUBSYSTEM=="hidraw", ATTRS{idVendor}=="5548", ATTRS{idProduct}=="1000", MODE="0660", GROUP="input", TAG+="uaccess"

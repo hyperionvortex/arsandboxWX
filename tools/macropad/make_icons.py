@@ -116,7 +116,7 @@ def globe(icon, color, x=0.5, y=0.39, r=0.25):
     icon.d.ellipse([px(x - r * 0.45), px(y - r), px(x + r * 0.45), px(y + r)], outline=color, width=px(0.02))
 
 
-def switch(draw, word, accent):
+def switch(draw, word, accent, off_caption=None):
     """Returns the two pictures of an on/off key: draw(icon, color) draws the glyph."""
     pictures = {}
     for state in ("on", "off"):
@@ -124,14 +124,21 @@ def switch(draw, word, accent):
         draw(icon, WHITE if state == "on" else DIM, accent if state == "on" else DIM)
         if state == "on":
             icon.bar(accent)
-        icon.caption("%s %s" % (word, state.upper()), WHITE if state == "on" else DIM)
+        icon.caption(off_caption if state == "off" and off_caption else "%s %s" % (word, state.upper()), WHITE if state == "on" else DIM)
         pictures[state] = icon
     return pictures
 
 
 def coriolis(icon, color, accent):
-    globe(icon, color, 0.46, 0.39, 0.22)
-    icon.arc(0.46, 0.39, 0.33, -60, 60, accent)
+    # The Earth turning: an arrow around the Equator, passing in front, pointing east
+    x, y, r = 0.5, 0.39, 0.23
+    icon.circle(x, y, r, color)
+    icon.d.ellipse([px(x - r * 0.45), px(y - r), px(x + r * 0.45), px(y + r)], outline=color, width=px(0.02))
+    rx, ry = 0.38, 0.1
+    points = [(x + rx * math.cos(math.radians(t)), y + ry * math.sin(math.radians(t))) for t in range(200, 9, -5)]
+    icon.line(points[:-2], accent, 0.045)
+    tip, before = points[-1], points[-3]
+    icon.head(tip[0], tip[1], math.atan2(tip[1] - before[1], tip[0] - before[0]), accent, 0.12)
 
 
 def friction(icon, color, accent):
@@ -215,7 +222,7 @@ def make(directory):
         ("rain", rain, "Rain", BLUE),
         ("drain", drain, "Drain", BLUE),
     ):
-        for state, icon in switch(draw, word, accent).items():
+        for state, icon in switch(draw, word, accent, "Hold to %s" % name if name in ("rain", "drain") else None).items():
             if state == "off" and name in ("coriolis", "friction"):
                 icon.slash()
             save(icon, "%s-%s" % (name, state))
@@ -304,22 +311,11 @@ def make(directory):
         icon.caption(caption, color)
         save(icon, "labels-" + name)
 
-    # Freeze the sand reading
-    for state in ("on", "off"):
-        icon = Icon()
-        color = YELLOW if state == "on" else WHITE
-        for x in (0.4, 0.6):
-            icon.line([(x, 0.22), (x, 0.56)], color, 0.09)
-        if state == "on":
-            icon.bar(YELLOW)
-        icon.caption("Sand FROZEN" if state == "on" else "Freeze sand", color)
-        save(icon, "freeze-" + state)
-
     # Liquids
-    for name, color, caption in (("ocean", (35, 120, 190), "Ocean"), ("blue", (60, 90, 235), "Blue"), ("lava", (245, 95, 30), "Lava"), ("toxic", (120, 225, 60), "Toxic"), ("stock", (150, 190, 235), "Stock water")):
+    for name, color, caption in (("ocean", (35, 120, 190), "Ocean"), ("blue", (60, 90, 235), "Blue"), ("lava", (245, 95, 30), "Lava"), ("toxic", (120, 225, 60), "Toxic"), ("stock", (150, 190, 235), "Default")):
         icon = Icon()
         drop(icon, color)
-        icon.caption("Liquid: " + caption if len(caption) < 6 else caption)
+        icon.caption("Liquid: " + caption)
         save(icon, "liquid-" + name)
 
     # Sea level

@@ -135,6 +135,20 @@ else
 	done
 fi
 
+# --- Macro pad
+pad=$(python3 -c "import sys; sys.path.insert(0, '$here/tools/macropad'); import streamdock; print(' '.join(streamdock.find()))" 2> /dev/null)
+if [ -z "$pad" ]; then
+	note "No Stream Dock M18 macro pad is plugged in (optional)"
+else
+	for device in $pad; do
+		if [ -r "$device" ] && [ -w "$device" ]; then
+			pass "Macro pad at $device can be opened"
+		else
+			fail "Macro pad at $device cannot be opened: run ./install.sh (without --skip-system), then unplug the pad and plug it back in"
+		fi
+	done
+fi
+
 # --- Does it draw?
 if [ $render = 1 ] && [ -x "$here/bin/SARndbox" ] && [ -n "$DISPLAY" ]; then
 	work=$(mktemp -d)

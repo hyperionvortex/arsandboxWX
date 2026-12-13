@@ -108,14 +108,16 @@ What it does:
    exact versions this fork was tested with, and builds them into
    `~/met-sandbox/deps`. This is the long step.
 4. Builds the sandbox in place.
-5. Changes three system settings:
+5. Changes four system settings:
    - a rule that lets the logged-in user open the Kinect
      (`/etc/udev/rules.d/69-Kinect.rules`);
    - a line that keeps the kernel's own Kinect webcam driver from
      competing for the camera
      (`/etc/modprobe.d/blacklist-kinect.conf`);
    - adds your account to the `input` group, so keypads and macro pads
-     can be read.
+     can be read;
+   - a rule that lets the `input` group open a Stream Dock M18 macro pad
+     (`/etc/udev/rules.d/70-met-sandbox-pad.rules`).
 
 **You should see,** at the end:
 
@@ -130,7 +132,7 @@ the last lines of its log, and the whole log is in `deps/`. Fix the
 cause and run `./install.sh` again: finished steps are skipped.
 
 Nothing is installed outside the `met-sandbox` folder except the
-packages and the three settings above.
+packages and the four settings above.
 
 ## 5. Log out and log back in
 
@@ -242,6 +244,18 @@ python3 tools/keypad/setup_keymap.py
 Press a key on the pad, then press the key you want for each function,
 or Enter to skip it.
 
+A **Stream Dock M18** (15 picture keys, 3 buttons) needs no setup. Plug
+it in and start its daemon; the keys show pictures that follow the
+sandbox, and the three bottom buttons are meteorology mode, topography
+mode, and reset:
+
+```bash
+python3 tools/macropad/met_pad.py
+```
+
+Start-at-login starts it for you. If it says it may not open the pad,
+unplug the pad and plug it back in.
+
 ## Upgrading, moving, removing
 
 - **Upgrade:** get the new version (`git pull`, or unpack a new zip over
@@ -256,7 +270,7 @@ or Enter to skip it.
   `~/.config/met-sandbox`. To undo the system settings:
 
   ```bash
-  sudo rm /etc/udev/rules.d/69-Kinect.rules /etc/modprobe.d/blacklist-kinect.conf
+  sudo rm /etc/udev/rules.d/69-Kinect.rules /etc/udev/rules.d/70-met-sandbox-pad.rules /etc/modprobe.d/blacklist-kinect.conf
   ```
 
 ## For people who would rather do it by hand

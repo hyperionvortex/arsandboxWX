@@ -231,7 +231,7 @@ class Panel(Gtk.Window):
         box.pack_start(row, False, False, 0)
         row.pack_start(Gtk.Label(label="Elevation colors", xalign=0), False, False, 0)
         self.topo_colors = colors = Gtk.ComboBoxText()
-        for name, label in (("HeightColorMap.cpt", "Stock (sea and land)"), ("Met/TopoColormaps/land-plasma.cpt", "Land only: plasma"), ("Met/TopoColormaps/land-terrain.cpt", "Land only: terrain"), ("Met/TopoColormaps/land-viridis.cpt", "Land only: viridis"), ("Met/TopoColormaps/topo.cpt", "Ocean chart (sea and land)")):
+        for name, label in (("HeightColorMap.cpt", "Default (sea and land)"), ("Met/TopoColormaps/land-plasma.cpt", "Land only: plasma"), ("Met/TopoColormaps/land-terrain.cpt", "Land only: terrain"), ("Met/TopoColormaps/land-viridis.cpt", "Land only: viridis"), ("Met/TopoColormaps/topo.cpt", "Ocean chart (sea and land)")):
             colors.append(name, label)
         colors.connect("changed", lambda c: None if self.updating or c.get_active_id() is None else self.send("colors " + c.get_active_id()))
         button = Gtk.Button(label="Next elevation colors   [K]")
@@ -242,7 +242,7 @@ class Panel(Gtk.Window):
         box.pack_start(row, False, False, 0)
         row.pack_start(Gtk.Label(label="Liquid", xalign=0), False, False, 0)
         self.water_color = Gtk.ComboBoxText()
-        for name, label in (("ocean", "Ocean"), ("blue", "Blue"), ("lava", "Lava"), ("toxic", "Toxic"), ("stock", "Stock water")):
+        for name, label in (("ocean", "Ocean"), ("blue", "Blue"), ("lava", "Lava"), ("toxic", "Toxic"), ("stock", "Default")):
             self.water_color.append(name, label)
         self.water_color.connect("changed", lambda c: None if self.updating or c.get_active_id() is None else self.send("waterColor " + c.get_active_id()))
         row.pack_start(self.water_color, True, True, 0)

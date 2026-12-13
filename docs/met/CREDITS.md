@@ -37,3 +37,11 @@ upstream license files before release.
 None added by the fork. The stock water shader includes simplex noise
 code by Ian McEwan, David Sheets, Stefan Gustavson, and Mark Richardson
 under the MIT license.
+
+## Macro pad protocol
+
+The Stream Dock M18's USB protocol used by `tools/macropad/streamdock.py`
+was taken from the description at
+<https://github.com/bidoofgoo/streamdock-m18> (`PROTOCOL.md`), worked out
+from the device by its author. No code was copied; our key order and
+pictures were then checked on a real M18.

@@ -7,6 +7,7 @@
 #
 # One key per line:
 #   page | key | command | icon
+#   page | key | command | icon | hold <seconds>
 #
 # page:    met, hydro, or all
 # key:     1 to 15 for the picture keys, counted left to right and top to
@@ -20,6 +21,10 @@
 #            {level}       300, 500, 850, or surface
 #            {hemisphere}  north or south
 #            {labelState}  off, small, or large
+#
+# hold:    the key works only while it is held down, and for at most
+#          that many seconds: "rain | ... | hold 10" rains while the key
+#          is down and stops on release, or after 10 seconds.
 #
 # A key with no line stays dark and does nothing.
 
@@ -42,16 +47,14 @@ met | 11 | vorticity toggle    | vorticity-{vorticity}
 met | 12 | convergence toggle  | convergence-{convergence}
 met | 13 | markers toggle      | markers-{markers}
 met | 14 | labels next         | labels-{labelState}
-met | 15 | pause               | freeze-{paused}
 
 # Topography and water
-hydro | 1  | rain toggle       | rain-{rain}
-hydro | 2  | drain toggle      | drain-{drain}
+hydro | 1  | rain              | rain-{rain}   | hold 10
+hydro | 2  | drain             | drain-{drain} | hold 10
 hydro | 3  | waterColor next   | liquid-{waterColor}
 hydro | 4  | colors next       | colors
 hydro | 6  | seaLevel up       | sealevel-up
 hydro | 7  | seaLevel down     | sealevel-down
-hydro | 15 | pause             | freeze-{paused}
 
 # Plain buttons
 all | b1 | mode met   |

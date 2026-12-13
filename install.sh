@@ -4,7 +4,7 @@
 # Builds everything inside this folder, for the account that runs it:
 # the Vrui toolkit and the Kinect package go under deps/, the sandbox is
 # built in place. Nothing is installed system-wide except the packages
-# from the distribution's repositories and three small settings that let
+# from the distribution's repositories and four small settings that let
 # this account use the Kinect and a keypad.
 #
 #   ./install.sh [options]
@@ -124,7 +124,7 @@ need_sudo=0
 [ $system = 1 ] && need_sudo=1
 if [ $need_sudo = 1 ] && [ $dry = 0 ] && [ $yes = 0 ]; then
 	echo
-	echo "   The next steps install packages and change three system settings, and will ask"
+	echo "   The next steps install packages and change four system settings, and will ask"
 	echo "   for your password. Run with --dry-run first to see exactly what they do."
 	read -r -p "   Continue? [y/N] " answer
 	case "$answer" in y|Y|yes|Yes) ;; *) stop "nothing was changed" ;; esac
@@ -226,12 +226,16 @@ if [ $system = 1 ]; then
 	fi
 	echo "   3. Letting $USER read keypads and macro pads: adding $USER to the input group"
 	run sudo usermod -aG input "$USER"
+	echo "   4. Letting the input group open a Stream Dock M18 macro pad: /etc/udev/rules.d/70-met-sandbox-pad.rules"
+	run sudo install -m 644 "$here/tools/macropad/70-met-sandbox-pad.rules" /etc/udev/rules.d/70-met-sandbox-pad.rules
+	run sudo udevadm control --reload-rules
 else
 	step "System settings skipped (--skip-system). To do them by hand:"
 	echo "   sudo install -m 644 $kinect_rule /etc/udev/rules.d/69-Kinect.rules"
 	echo "   sudo udevadm control --reload-rules"
 	echo "   echo \"blacklist gspca_kinect\" | sudo tee /etc/modprobe.d/blacklist-kinect.conf"
 	echo "   sudo usermod -aG input \$USER"
+	echo "   sudo install -m 644 $here/tools/macropad/70-met-sandbox-pad.rules /etc/udev/rules.d/"
 fi
 
 # ---------------------------------------------------------------------

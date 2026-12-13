@@ -85,7 +85,7 @@ Everything here is in the panel's "Topography mode" section:
 | Hold to rain | Rains on the whole box while held |
 | Rain for 10 s | The same, timed |
 | Hold to drain / Drain for 30 s | Removes water |
-| Liquid | Ocean (default), Blue, Lava, Toxic, Stock water |
+| Liquid | Ocean (the start-up choice), Blue, Lava, Toxic, Default (the original sandbox water) |
 | Elevation colors, or K | Stock (sea and land), three land-only maps, an ocean chart |
 | Sea level | Where the colors put the shoreline, in cm from level sand (default -3) |
 | Contour lines, Contour spacing | |

@@ -53,5 +53,20 @@ check(shown["9"] is None and met_pad.command_for(layout, topo, "9") is None, "an
 check(met_pad.command_for(layout, topo, "b1") == "mode met" and met_pad.command_for(layout, met, "b2") == "mode topo", "the plain buttons switch modes from either page")
 check(all(name is None for name in met_pad.pictures(layout, {}).values()), "with no sandbox running the pad is dark")
 
+check(met_pad.command_for(layout, topo, "1") == "rain 10" and met_pad.command_for(layout, topo, "1", False) == "rain off", "rain is on only while its key is held, for 10 seconds at most")
+check(met_pad.command_for(layout, met, "6", False) is None, "an ordinary key sends nothing on release")
+check(all("pause" not in entry[0] for page in layout.pages.values() for entry in page.values()), "no key freezes the sand")
+
+import streamdock  # noqa: E402
+
+check([streamdock.picture_id(key) for key in (1, 5, 6, 10, 11, 15)] == [11, 15, 6, 10, 1, 5], "the pad's picture numbers count rows from the bottom")
+packet = bytearray(512)
+packet[:8] = b"ACK\0\0OK\0"
+packet[9], packet[10] = 7, 1
+check(streamdock.key_from_event(bytes(packet)) == ("7", True), "a key press is read from the pad's packet")
+packet[9], packet[10] = 0x31, 0
+check(streamdock.key_from_event(bytes(packet)) == ("b3", False), "a plain button's release is read")
+check(streamdock.key_from_event(bytes(512)) is None, "a packet that is not a key event is ignored")
+
 print("%d failed" % failed)
 sys.exit(1 if failed else 0)

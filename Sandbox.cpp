@@ -2263,6 +2263,8 @@ bool Sandbox::metCommand(const std::vector<std::string>& tokens)
 	if(isToken(tokens[0],"reset"))
 		{
 		/* Reset also returns the topography settings to their defaults; the meteorology settings follow below: */
+		for(int i=0;i<2;++i)
+			setPipeWater(i,false,0.0); // Stop rain and draining started from the control pipe
 		setWaterStyle(defaultWaterStyle);
 		setSeaLevel(defaultSeaLevel);
 		if(topoColormap!=defaultTopoColormap)
@@ -2295,7 +2297,7 @@ bool Sandbox::metCommand(const std::vector<std::string>& tokens)
 				name=name.substr(name.rfind('/')+1);
 			if(name.rfind('.')!=std::string::npos)
 				name=name.substr(0,name.rfind('.'));
-			notice("Elevation colors: "+(name=="HeightColorMap"?std::string("stock"):name));
+			notice("Elevation colors: "+(name=="HeightColorMap"?std::string("Default"):name));
 			}
 		return true;
 		}
@@ -2326,6 +2328,8 @@ bool Sandbox::metCommand(const std::vector<std::string>& tokens)
 		/* Choose which liquid the water is drawn as: */
 		if(isToken(tokens[1],"next"))
 			setWaterStyle((waterStyle+1)%5);
+		else if(isToken(tokens[1],"default")) // The same as "stock"
+			setWaterStyle(0);
 		else
 			{
 			int style=-1;
@@ -2338,7 +2342,7 @@ bool Sandbox::metCommand(const std::vector<std::string>& tokens)
 				std::cerr<<"Unknown water color "<<tokens[1]<<"; the choices are stock, blue, ocean, lava, toxic, next"<<std::endl;
 			}
 		{
-		const char* const liquidNames[5]={"stock water","blue","ocean","lava","toxic"};
+		const char* const liquidNames[5]={"Default","Blue","Ocean","Lava","Toxic"};
 		notice(std::string("Liquid: ")+liquidNames[waterStyle]);
 		}
 		return true;

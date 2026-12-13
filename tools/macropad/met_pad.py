@@ -14,15 +14,20 @@ picture when its setting changes, and sends a key's command to the
 sandbox's control pipe when it is pressed. The pad's own software is not
 needed.
 
-The part that talks to the pad itself is not written yet: it waits on the
-device. Until then this runs without a pad:
+    met_pad.py                            run: drive the pad until stopped
+    met_pad.py --test                     number the keys and print each press
+
+The pad is a Stream Dock M18 (see streamdock.py), and this account must
+be allowed to open it (see 70-met-sandbox-pad.rules). The pad may be
+plugged in, unplugged, and the sandbox started and stopped, in any order.
+Without a pad:
 
     met_pad.py --preview pad.png          draw the pad as it would look now
     met_pad.py --preview pad.png --watch  and redraw whenever it changes
     met_pad.py --press 6                  send what key 6 sends now
     met_pad.py --check                    check the layout against the pictures
 
-Needs python3-pil for --preview."""
+Needs python3-pil."""
 
 import argparse
 import itertools
@@ -33,6 +38,7 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(ROOT, "tools", "keypad"))
 from met_keypad import Pipe  # noqa: E402
 
@@ -46,7 +52,6 @@ VALUES = {
     "vorticity": ("on", "off"),
     "convergence": ("on", "off"),
     "markers": ("on", "off"),
-    "paused": ("on", "off"),
     "rain": ("on", "off"),
     "drain": ("on", "off"),
     "balance": ("geostrophic", "gradient"),
@@ -63,16 +68,22 @@ class Layout:
     """The layout file: what each key sends and shows on each page."""
 
     def __init__(self, path):
-        self.pages = {"met": {}, "hydro": {}}  # page -> key -> (command, icon template)
+        self.pages = {"met": {}, "hydro": {}}  # page -> key -> (command, icon template, hold seconds or None)
         with open(path, encoding="utf-8") as f:
             for number, line in enumerate(f, 1):
                 line = line.split("#", 1)[0].strip()
                 if not line:
                     continue
                 fields = [field.strip() for field in line.split("|")]
-                if len(fields) != 4:
-                    raise ValueError("%s line %d: expected 4 fields" % (path, number))
-                page, key, command, icon = fields
+                if len(fields) not in (4, 5):
+                    raise ValueError("%s line %d: expected 4 or 5 fields" % (path, number))
+                page, key, command, icon = fields[:4]
+                hold = None
+                if len(fields) == 5 and fields[4]:
+                    match = re.fullmatch(r"hold (\d+(?:\.\d+)?)", fields[4])
+                    if not match or float(match.group(1)) <= 0.0:
+                        raise ValueError("%s line %d: the last field must be \"hold <seconds>\"" % (path, number))
+                    hold = float(match.group(1))
                 if page not in ("met", "hydro", "all"):
                     raise ValueError("%s line %d: unknown page %r" % (path, number, page))
                 if key not in PICTURE_KEYS + BUTTONS:
@@ -82,7 +93,7 @@ class Layout:
                 for name in self.pages if page == "all" else (page,):
                     if key in self.pages[name]:
                         raise ValueError("%s line %d: key %s is already set on the %s page" % (path, number, key, name))
-                    self.pages[name][key] = (command, icon)
+                    self.pages[name][key] = (command, icon, hold)
 
 
 def read_status(path):
@@ -125,16 +136,22 @@ def pictures(layout, status):
     return {key: resolve(page[key][1], status) if key in page and page[key][1] else None for key in PICTURE_KEYS}
 
 
-def command_for(layout, status, key):
+def command_for(layout, status, key, pressed=True):
+    """Returns what a key sends when pressed or released now, or None."""
     entry = layout.pages[page_for(status)].get(key)
-    return entry[0] if entry else None
+    if not entry:
+        return None
+    command, _, hold = entry
+    if hold is not None:  # On while held; the sandbox stops it by itself after the time limit
+        return "%s %g" % (command, hold) if pressed else command + " off"
+    return command if pressed else None
 
 
 def check(layout, icon_dir):
     """Lists every picture the layout can ask for that does not exist; returns the number missing."""
     missing = 0
     for page_name, page in sorted(layout.pages.items()):
-        for key, (command, template) in sorted(page.items()):
+        for key, (command, template, hold) in sorted(page.items()):
             if not template:
                 continue
             names = re.findall(r"\{(\w+)\}", template)
@@ -180,6 +197,115 @@ def draw_preview(layout, status, icon_dir, file_name):
     image.save(file_name)
 
 
+def open_pad(device, brightness, told):
+    """Opens the pad, or returns None; says why only once (told is a one-item list)."""
+    import streamdock
+
+    paths = [device] if device else streamdock.find()
+    message = None
+    if not paths:
+        message = "No Stream Dock M18 is plugged in; waiting for one."
+    else:
+        try:
+            pad = streamdock.StreamDock(paths[0], brightness)
+            print("Pad opened: %s" % paths[0], flush=True)
+            told[0] = None
+            return pad
+        except PermissionError:
+            message = ("This account may not open %s. Install the rule, then unplug the pad and plug it back in:\n"
+                       "    sudo install -m 644 %s /etc/udev/rules.d/\n"
+                       "    sudo udevadm control --reload-rules" % (paths[0], os.path.join(HERE, "70-met-sandbox-pad.rules")))
+        except OSError as err:
+            message = "Cannot open %s (%s); is another program using the pad?" % (paths[0], err.strerror)
+    if message != told[0]:
+        print(message, flush=True)
+        told[0] = message
+    return None
+
+
+def run_pad(layout, args):
+    """Drives the pad until stopped."""
+    import streamdock
+    from PIL import Image
+
+    pipe = Pipe(args.pipe)
+    jpegs = {}  # picture name -> JPEG
+
+    def jpeg_for(name):
+        if name not in jpegs:
+            path = os.path.join(args.icons, name + ".png")
+            jpegs[name] = streamdock.jpeg(Image.open(path)) if os.path.exists(path) else None
+        return jpegs[name]
+
+    pad, told = None, [None]
+    try:
+        while True:
+            if pad is None:
+                pad = open_pad(args.device, args.brightness, told)
+                if pad is None:
+                    time.sleep(2.0)
+                    continue
+                shown = {key: None for key in PICTURE_KEYS}
+            try:
+                status = read_status(args.status)
+                wanted = pictures(layout, status)
+                changed = [key for key in PICTURE_KEYS if wanted[key] != shown[key]]
+                for key in changed:
+                    pad.set_picture(key, jpeg_for(wanted[key]) if wanted[key] else None)
+                    shown[key] = wanted[key]
+                if changed:
+                    pad.refresh()
+                pad.keep_alive()
+                event = pad.read(0.1)
+            except OSError:
+                print("Pad unplugged.", flush=True)
+                try:
+                    pad.close(dark=False)
+                except OSError:
+                    pass
+                pad = None
+                continue
+            if event and status:
+                command = command_for(layout, status, event[0], event[1])
+                if command:
+                    pipe.send(command)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if pad is not None:
+            pad.close()
+    return 0
+
+
+def test_pad(args):
+    """Numbers the keys and prints each press, to check the pad and its key order."""
+    import streamdock
+    from PIL import Image, ImageDraw, ImageFont
+
+    pad = open_pad(args.device, args.brightness, [None])
+    if pad is None:
+        return 1
+    font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 34)
+    for key in PICTURE_KEYS:
+        image = Image.new("RGB", (64, 64), (0, 40, 90))
+        ImageDraw.Draw(image).text((32, 32), key, fill=(255, 255, 255), font=font, anchor="mm")
+        pad.set_picture(key, streamdock.jpeg(image))
+    pad.refresh()
+    print("Each key should show its number, 1 to 15, left to right and top to bottom.")
+    print("Press keys and buttons; Ctrl+C stops.", flush=True)
+    try:
+        while True:
+            pad.keep_alive()
+            event = pad.read(1.0)
+            if event:
+                print("%s %s" % (event[0], "down" if event[1] else "up"), flush=True)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        pad.close()
+    return 0
+
+
 def main():
     run = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "met-sandbox")
     parser = argparse.ArgumentParser(description="Met Sandbox macro pad daemon")
@@ -191,8 +317,13 @@ def main():
     parser.add_argument("--preview", metavar="FILE", help="draw the pad as it would look now")
     parser.add_argument("--watch", action="store_true", help="with --preview: keep redrawing as the sandbox changes")
     parser.add_argument("--press", metavar="KEY", help="send what this key (1 to 15, b1 to b3) sends now")
+    parser.add_argument("--test", action="store_true", help="number the keys on the pad and print each press")
+    parser.add_argument("--device", metavar="PATH", help="the pad's hidraw device (default: found by its USB ID)")
+    parser.add_argument("--brightness", type=int, default=60, help="picture brightness, 0 to 100 (default: %(default)s)")
     args = parser.parse_args()
     layout = Layout(args.layout)
+    if args.test:
+        return test_pad(args)
 
     if args.check:
         missing = check(layout, args.icons)
@@ -220,8 +351,7 @@ def main():
             if not args.watch:
                 return 0
             time.sleep(0.1)
-    print("The part that talks to the pad is not written yet. Use --preview, --press, or --check.")
-    return 2
+    return run_pad(layout, args)
 
 
 if __name__ == "__main__":
