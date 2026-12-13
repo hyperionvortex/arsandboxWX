@@ -66,7 +66,7 @@ the other entry.
 
 ## 3. Get the sandbox
 
-Either way, the sandbox ends up in a folder called `met-sandbox` in your
+Either way, the sandbox ends up in a folder called `arsandboxWX` in your
 home folder. The folder's path must not contain spaces.
 
 **With git:**
@@ -76,19 +76,19 @@ sudo apt install git
 ```
 
 ```bash
-git clone https://github.com/hyperionvortex/arsandboxWX.git ~/met-sandbox
+git clone https://github.com/hyperionvortex/arsandboxWX.git ~/arsandboxWX
 ```
 
 **Without git:** on the repository's web page, press the green **Code**
 button, choose **Download ZIP**, unpack it, and rename the unpacked
-folder to `met-sandbox` in your home folder.
+folder to `arsandboxWX` in your home folder.
 
-**You should see:** a folder `met-sandbox` containing `install.sh`.
+**You should see:** a folder `arsandboxWX` containing `install.sh`.
 
 ## 4. Run the installer
 
 ```bash
-cd ~/met-sandbox
+cd ~/arsandboxWX
 ```
 
 ```bash
@@ -111,7 +111,7 @@ What it does:
    control panel and keypads.
 3. Downloads the Vrui toolkit 14.1 and the Kinect package 5.1 at the
    exact versions this fork was tested with, and builds them into
-   `~/met-sandbox/deps`. This is the long step.
+   `~/arsandboxWX/deps`. This is the long step.
 4. Builds the sandbox in place.
 5. Changes four system settings:
    - a rule that lets the logged-in user open the Kinect
@@ -136,7 +136,7 @@ What it does:
 the last lines of its log, and the whole log is in `deps/`. Fix the
 cause and run `./install.sh` again: finished steps are skipped.
 
-Nothing is installed outside the `met-sandbox` folder except the
+Nothing is installed outside the `arsandboxWX` folder except the
 packages and the four settings above.
 
 ## 5. Log out and log back in
@@ -148,7 +148,7 @@ The `input` group only takes effect at the next login.
 Plug in the Kinect's own power supply first, then its USB plug.
 
 ```bash
-cd ~/met-sandbox
+cd ~/arsandboxWX
 ```
 
 ```bash
@@ -255,7 +255,7 @@ while installing Mint). Then, in place of steps 3 to 5:
    and install the packages and system settings for the other account:
 
    ```bash
-   cd ~/met-sandbox
+   cd ~/arsandboxWX
    ```
 
    ```bash
@@ -268,7 +268,7 @@ while installing Mint). Then, in place of steps 3 to 5:
    asks for no password:
 
    ```bash
-   cd ~/met-sandbox
+   cd ~/arsandboxWX
    ```
 
    ```bash
@@ -350,7 +350,7 @@ unplug the pad and plug it back in.
   box's calibration and your settings. Deleting `deps` to rebuild also
   deletes the Kinect's calibration; run the `getCalib` command from
   step 6 again afterward.
-- **Remove:** delete the `met-sandbox` folder and
+- **Remove:** delete the `arsandboxWX` folder and
   `~/.config/met-sandbox`. To undo the system settings:
 
   ```bash

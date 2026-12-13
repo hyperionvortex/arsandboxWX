@@ -6,7 +6,7 @@ start, and the sand should be roughly level to begin with.
 
 Open two terminals. Every command is run from the sandbox folder:
 
-    cd ~/met-sandbox
+    cd ~/arsandboxWX
 
 ## 1. Start the sandbox (terminal 1)
 

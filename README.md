@@ -65,14 +65,14 @@ The short version, for one account:
    ```
 
    ```bash
-   git clone https://github.com/hyperionvortex/arsandboxWX.git ~/met-sandbox
+   git clone https://github.com/hyperionvortex/arsandboxWX.git ~/arsandboxWX
    ```
 
 4. Run the installer. It asks for your password once, and takes 10 to 40
    minutes:
 
    ```bash
-   cd ~/met-sandbox
+   cd ~/arsandboxWX
    ```
 
    ```bash
@@ -99,7 +99,7 @@ The short version, for one account:
    python3 tools/panel/met_panel.py
    ```
 
-Everything is built inside the `~/met-sandbox` folder of the account
+Everything is built inside the `~/arsandboxWX` folder of the account
 that runs the sandbox. Outside it, the installer adds only packages and
 four small system settings, listed in INSTALL.md.
 

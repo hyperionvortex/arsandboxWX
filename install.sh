@@ -90,7 +90,7 @@ if [ $build = 0 ] && [ $packages = 0 ] && [ $system = 0 ]; then
 fi
 id "$for_user" > /dev/null 2>&1 || stop "There is no account named $for_user. Create it first (menu, Users and Groups), then run this again."
 case "$here" in
-	*" "*) stop "This folder's path has a space in it ($here). The build tools cannot handle that: move the folder somewhere without spaces, such as ~/met-sandbox." ;;
+	*" "*) stop "This folder's path has a space in it ($here). The build tools cannot handle that: move the folder somewhere without spaces, such as ~/arsandboxWX." ;;
 esac
 
 # ---------------------------------------------------------------------
